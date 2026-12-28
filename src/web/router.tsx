@@ -5,21 +5,21 @@ import {
   createRouter,
   Link,
 } from '@tanstack/react-router';
-import { HelloPage, helloQuery } from './hello.tsx';
+import { ConsolePage, stateQuery } from './console.tsx';
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFound,
 });
 
-const helloRoute = createRoute({
+const consoleRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   // Starts the request as soon as the address matches, before React renders.
   // Not awaited: the page shows its own waiting and error states.
   loader: ({ context }) => {
-    void context.queryClient.prefetchQuery(helloQuery);
+    void context.queryClient.prefetchQuery(stateQuery);
   },
-  component: HelloPage,
+  component: ConsolePage,
 });
 
 function NotFound() {
@@ -38,7 +38,7 @@ function NotFound() {
 
 export function createAppRouter(queryClient: QueryClient) {
   return createRouter({
-    routeTree: rootRoute.addChildren([helloRoute]),
+    routeTree: rootRoute.addChildren([consoleRoute]),
     context: { queryClient },
   });
 }

@@ -35,9 +35,44 @@ such as `pnpm verify api`. The checks are:
 
 The last one fetches both browsers the first time, about 170 MB.
 
-In a project that uses the contract of another one, `copies` comes after
-`contract`: the other project still does what the copy says. The README of
-`@vyoh/platform` says how to take one over.
+Between `contract` and `api` comes `copies`: pulse still does what the copy of its
+contract in `src/contract/others` says. When it does not, run
+`pnpm platform contract take pulse`.
+
+## What it shows
+
+The page asks its own server every 15 seconds, and that server asks
+[pulse](https://github.com/sergeantjonas/pulse) with a key. So the key never reaches the
+browser. The server also asks once a minute without a visitor, and keeps the last answer in
+its memory. There is no database.
+
+From top to bottom: what needs the owner, the servers, and the projects. The plan is in
+[`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md) of the
+platform repo.
+
+- **Everything is unknown,** with the age of the last answer, when pulse does not answer,
+  refuses the key, breaks its contract, or did no round for 2 minutes. The same goes for
+  a page that gets nothing from the console itself. After a restart of the console there
+  is no last answer until pulse gives one.
+- **The top is only green** when nothing is open and pulse calls nothing late, failed or
+  unknown. Pulse can wait a few minutes before it makes a problem of what is late.
+- **A kind of problem that the page does not know** is shown by its own name and its
+  subject. The ones that it knows have their words in `src/web/words.ts`.
+- **What is wanted, a hold and the state of a container** come from the reports of the
+  deployers. Pulse passes them on, but its contract does not name them. The page leaves
+  out what is missing (`src/web/model.ts`).
+
+`pnpm dev` has no real key, so the page then says that. To see the real state, set
+the key in the terminal, where it does not show:
+
+```sh
+read -rs PULSE_KEY
+export PULSE_KEY EXAMPLE_SECRETS=false
+pnpm dev
+```
+
+The days of the tests, good and bad, are in `tests/samples.ts`. Their names and numbers are
+examples.
 
 ## The pipeline
 
