@@ -153,6 +153,17 @@ test('after sleep, trusts nothing until there is an answer', async ({ page }) =>
   await expect(headline(page)).toHaveText('The console does not answer');
 });
 
+test('does not wait for ever in a hidden tab, where the clock is slow', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.good);
+  await page.unrouteAll();
+  await page.route('**/api/state', () => {});
+  await page.clock.fastForward('01:00');
+  await expect(headline(page)).toHaveText('Asking again…');
+  await page.clock.fastForward('01:00');
+  await expect(page).toHaveTitle('The console does not answer · console');
+});
+
 test('goes by the clock of the server when that of the visitor is wrong', async ({ page }) => {
   await page.clock.setFixedTime('2027-03-01T00:00:00Z');
   await open(page, DAYS.good);

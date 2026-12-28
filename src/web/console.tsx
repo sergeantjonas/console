@@ -28,15 +28,19 @@ const TICK_MS = 5000;
 
 /**
  * The time, so that every age on the page goes on between two answers. `backAt` is when
- * it last went on after standing still, as it does while a laptop sleeps.
+ * it last went on after standing still, as it does while a laptop sleeps, and `stoodAt`
+ * is when that began.
  */
-function useClock(): { time: number; backAt: number } {
-  const [clock, setClock] = useState(() => ({ time: Date.now(), backAt: 0 }));
+function useClock(): { time: number; backAt: number; stoodAt: number } {
+  const [clock, setClock] = useState(() => ({ time: Date.now(), backAt: 0, stoodAt: 0 }));
   useEffect(() => {
     const tick = () =>
-      setClock(({ time, backAt }) => {
+      setClock((before) => {
         const now = Date.now();
-        return { time: now, backAt: now - time > 2 * TICK_MS ? now : backAt };
+        const stoodStill = now - before.time > 2 * TICK_MS;
+        return stoodStill
+          ? { time: now, backAt: now, stoodAt: before.time }
+          : { ...before, time: now };
       });
     const timer = setInterval(tick, TICK_MS);
     // In a tab behind another the timer is slow.
@@ -53,14 +57,16 @@ function useClock(): { time: number; backAt: number } {
 
 export function ConsolePage() {
   const { data, dataUpdatedAt, isError, isPending } = useQuery(stateQuery);
-  const { time, backAt } = useClock();
+  const { time, backAt, stoodAt } = useClock();
   // An answer can be newer than the clock's last tick.
   const sinceAnswer = Math.max(0, time - dataUpdatedAt);
   // By the clock of the server, because that of a laptop can be wrong.
   const now = new Date(data ? Date.parse(data.now) + sinceAnswer : Date.now());
   const isOld = data !== undefined && sinceAnswer > LONGEST_WITHOUT_ANSWER;
-  // Right after sleep the console had no time to answer yet.
-  const isBack = isOld && time - backAt < 2 * TICK_MS;
+  // Right after sleep the console had no time to answer yet. In a hidden tab every tick
+  // comes late, so an answer that was old before that is no reason to wait again.
+  const wasOld = stoodAt - dataUpdatedAt > LONGEST_WITHOUT_ANSWER;
+  const isBack = isOld && !wasOld && time - backAt < 2 * TICK_MS;
   const own = isError ? 'no-console' : isBack ? 'asking' : isOld ? 'no-console' : null;
   const view = viewOf(data, own);
   const isLost = view.doubt !== null;
