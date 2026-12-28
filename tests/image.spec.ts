@@ -41,3 +41,11 @@ test('a missing file is a 404 and not the page', async ({ request }) => {
     'content-type': expect.stringContaining('text/plain'),
   });
 });
+
+test('the state is there, and says that the example of a key opens nothing', async ({
+  request,
+}) => {
+  const response = await request.get('/api/state');
+
+  expect(await response.json()).toMatchObject({ trouble: 'no-key', state: null });
+});

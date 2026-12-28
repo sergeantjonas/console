@@ -1,9 +1,34 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { checkLook } from '@vyoh/ui/test';
-import { helloSchema } from '../src/contract/hello.ts';
+import type { Answer } from '../src/contract/state.ts';
+import { DAYS } from './samples.ts';
 
-const running = (page: Page) => page.getByRole('region', { name: 'What is running' });
+const project = (page: Page, name: string) =>
+  page
+    .getByRole('region', { name: 'Projects' })
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('heading', { name, exact: true }),
+    });
+const server = (page: Page, name: string) => page.getByRole('article', { name, exact: true });
+const headline = (page: Page) => page.getByRole('heading', { level: 1 });
+
+async function answer(page: Page, day: Answer): Promise<void> {
+  await page.unrouteAll();
+  await page.route('**/api/state', (route) => route.fulfill({ json: day }));
+}
+
+async function open(page: Page, day: Answer): Promise<void> {
+  await answer(page, day);
+  await page.goto('/');
+  await expect(headline(page)).not.toHaveText('Asking pulse…');
+}
+
+const openRows = (page: Page) =>
+  page.evaluate(() => {
+    for (const row of document.querySelectorAll('details')) row.open = true;
+  });
 
 /** Counts the requests for a page, so a reload that is still loading counts too. */
 function countReloads(page: Page): () => number {
@@ -15,19 +40,16 @@ function countReloads(page: Page): () => number {
 }
 
 const states = [
+  ...Object.entries(DAYS).map(([name, day]) => ({
+    name: `on the day "${name}"`,
+    open: (page: Page) => open(page, day),
+  })),
   {
-    name: 'with the data',
+    name: 'when the console does not answer',
     open: async (page: Page) => {
+      await page.route('**/api/state', (route) => route.fulfill({ status: 500 }));
       await page.goto('/');
-      await expect(running(page).getByText('Answering')).toBeVisible();
-    },
-  },
-  {
-    name: 'with the error',
-    open: async (page: Page) => {
-      await page.route('**/api/hello', (route) => route.fulfill({ status: 500 }));
-      await page.goto('/');
-      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(headline(page)).toHaveText('The console does not answer');
     },
   },
   {
@@ -39,81 +61,153 @@ const states = [
   },
 ];
 
-test('shows what the API answers', async ({ page, request }) => {
-  const hello = helloSchema.parse(await (await request.get('/api/hello')).json());
+test('says on a good day that nothing needs the owner', async ({ page }) => {
+  await open(page, DAYS.good);
 
-  await page.goto('/');
-
-  await expect(running(page).getByText(hello.name, { exact: true })).toBeVisible();
-  await expect(running(page).getByText(hello.commit.slice(0, 12))).toBeVisible();
-  await expect(running(page).locator('time')).toHaveAttribute('datetime', hello.startedAt);
+  await expect(headline(page)).toHaveText('Nothing needs you');
+  await expect(page).toHaveTitle('Nothing needs you · console');
+  await expect(server(page, 'vyoh')).toContainText('371 free of 503 GB');
+  await expect(project(page, 'hello')).toContainText('71 of 256 MB');
 });
 
-test('shows an error when the API fails, and the data after a retry', async ({ page }) => {
-  let failing = true;
-  await page.route('**/api/hello', (route) =>
-    failing ? route.fulfill({ status: 500 }) : route.continue(),
-  );
+test('shows on a bad day what is wrong, and whether a message was sent', async ({ page }) => {
+  await open(page, DAYS.bad);
 
-  await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('The server did not answer');
-
-  failing = false;
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(running(page).getByText('Answering')).toBeVisible();
-  await expect(page.getByRole('alert')).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'What is running' })).toBeFocused();
+  await expect(headline(page)).toHaveText('4 things need you');
+  const problems = page.getByRole('region', { name: '4 things need you' });
+  for (const text of [
+    'The deploy of argus-trial failed on vyoh-argus',
+    'since 15:36',
+    'Told on Discord',
+    'Waits for Discord',
+    'argus.vyoh.gg certificate runs out',
+    'No message for this',
+  ]) {
+    await expect(problems).toContainText(text);
+  }
+  await problems.getByText('were over before you were told').click();
+  await expect(problems.getByText('26 Dec 14:42')).toBeVisible();
+  await expect(server(page, 'vyoh')).toContainText('Silent');
+  await expect(project(page, 'hello')).toContainText('Unknown, vyoh is silent');
+  await expect(project(page, 'argus-trial')).toContainText('Wanted');
+  await expect(project(page, 'pulse')).toContainText('since 27 Dec 17:42');
 });
 
-test('keeps the data when checking again fails', async ({ page }) => {
-  let failing = false;
-  await page.route('**/api/hello', (route) =>
-    failing ? route.fulfill({ status: 500 }) : route.continue(),
-  );
-  await page.goto('/');
-  await expect(running(page).getByText('Answering')).toBeVisible();
-
-  failing = true;
-  const again = page.getByRole('button', { name: 'Check again' });
-  // By keyboard: Safari does not move focus to a button that is clicked.
-  await again.focus();
-  await again.press('Enter');
-
-  await expect(page.getByRole('alert')).toContainText('did not answer this time');
-  await expect(running(page).locator('time')).toBeVisible();
-  await expect(again).toBeFocused();
+test('does not look fine while pulse has not heard everything', async ({ page }) => {
+  await open(page, DAYS.notHeard);
+  await expect(headline(page)).toHaveText('Nothing needs you, as far as pulse knows');
 });
 
-test('tells when the answer breaks the contract, and asks once', async ({ page }) => {
-  let broken = false;
-  let asked = 0;
-  await page.route('**/api/hello', (route) => {
-    if (!broken) return route.continue();
-    asked += 1;
-    return route.fulfill({ json: { unexpected: true } });
-  });
-  const logged = page.waitForEvent('console', (message) => message.text().includes('contract'));
+test('does not look fine while something is late that is no problem yet', async ({ page }) => {
+  await open(page, DAYS.unsettled);
+  await expect(headline(page)).toHaveText('Something may need you soon');
+  await expect(page.getByText('Late or failed: backups.vyoh.')).toBeVisible();
+});
+
+test('says how old everything is when pulse does not answer', async ({ page }) => {
+  await open(page, DAYS.away);
+
+  await expect(headline(page)).toHaveText('Pulse does not answer');
+  await expect(page.getByText('14 min ago, at 19:28')).toBeVisible();
+  await expect(server(page, 'vyoh-argus')).toContainText('Unknown');
+  await expect(project(page, 'argus-trial')).toContainText('Unknown');
+});
+
+test('asks again by itself, and trusts nothing once the console is gone', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.good);
+  await answer(page, DAYS.bad);
+  await page.clock.runFor(16_000);
+  await expect(headline(page)).toHaveText('4 things need you');
+
+  await page.unrouteAll();
+  await page.route('**/api/state', (route) => route.abort());
+  await page.clock.runFor(16_000);
+  await page.clock.runFor(5000);
+  await expect(headline(page)).toHaveText('The console does not answer');
+  await expect(server(page, 'vyoh-argus')).toContainText('Unknown');
+});
+
+test('trusts nothing any more when an answer stays away', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.good);
+  await page.unrouteAll();
+  await page.route('**/api/state', () => {});
+  await page.clock.runFor(30_000);
+  await expect(headline(page)).toHaveText('Nothing needs you');
+  await page.clock.runFor(20_000);
+  await expect(headline(page)).toHaveText('The console does not answer');
+});
+
+test('after sleep, trusts nothing until there is an answer', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.good);
+  await page.unrouteAll();
+  await page.route('**/api/state', () => {});
+  await page.clock.fastForward('10:00');
+  await expect(headline(page)).toHaveText('Asking again…');
+  await expect(server(page, 'vyoh')).toContainText('Unknown');
+  await expect(page).toHaveTitle('Nothing needs you · console');
+
+  await page.clock.runFor(15_000);
+  await expect(headline(page)).toHaveText('The console does not answer');
+});
+
+test('does not wait for ever in a hidden tab, where the clock is slow', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.good);
+  await page.unrouteAll();
+  await page.route('**/api/state', () => {});
+  await page.clock.fastForward('01:00');
+  await expect(headline(page)).toHaveText('Asking again…');
+  await page.clock.fastForward('01:00');
+  await expect(page).toHaveTitle('The console does not answer · console');
+});
+
+test('goes by the clock of the server when that of the visitor is wrong', async ({ page }) => {
+  await page.clock.setFixedTime('2027-03-01T00:00:00Z');
+  await open(page, DAYS.good);
+  await expect(headline(page)).toHaveText('Nothing needs you');
+  await expect(page.getByText('Pulse looked 8 s ago.')).toBeVisible();
+});
+
+test('tells its server when an answer breaks the contract', async ({ page }) => {
+  await page.route('**/api/state', (route) => route.fulfill({ json: { unexpected: true } }));
   const reported = page.waitForRequest('**/api/page-errors');
-  // Not on the first load: a request that fails before React renders is asked
-  // again when the page appears, which would count as a second one.
   await page.goto('/');
-  await expect(running(page).getByText('Answering')).toBeVisible();
 
-  broken = true;
-  await page.getByRole('button', { name: 'Check again' }).click();
-
-  await expect(page.getByRole('alert')).toBeVisible();
-  await logged;
   await reported;
-  expect(asked).toBe(1);
+  await expect(headline(page)).toHaveText('The console does not answer');
+});
+
+test('keeps a choice for light or dark after a reload', async ({ page }) => {
+  await open(page, DAYS.good);
+  await page.getByRole('radio', { name: 'Dark' }).check();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+});
+
+test('works by keyboard, and is large enough for a finger', async ({ page, isMobile }) => {
+  await open(page, DAYS.bad);
+  const row = server(page, 'vyoh').locator('summary');
+  await row.focus();
+  await row.press('Enter');
+  await expect(server(page, 'vyoh').getByText('engram-prod/api')).toBeVisible();
+
+  if (!isMobile) return;
+  const targets = page.locator('main a, summary, fieldset label');
+  for (const target of await targets.all()) {
+    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(43.5);
+  }
 });
 
 test('reloads once when a file from before a deploy is gone', async ({ page }) => {
-  await page.goto('/');
+  await open(page, DAYS.good);
   const missing = () => window.dispatchEvent(new Event('vite:preloadError'));
 
   await Promise.all([page.waitForEvent('load'), page.evaluate(missing)]);
-  await expect(running(page).getByText('Answering')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
 
   const reloads = countReloads(page);
   await page.evaluate(missing);
@@ -122,7 +216,7 @@ test('reloads once when a file from before a deploy is gone', async ({ page }) =
 });
 
 test('has a look that everyone can read', async ({ page }) => {
-  await page.goto('/');
+  await open(page, DAYS.good);
   expect(await checkLook(page)).toEqual([]);
 });
 
@@ -131,6 +225,7 @@ for (const state of states) {
     test(`has no accessibility errors ${state.name}, ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await state.open(page);
+      await openRows(page);
 
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations).toEqual([]);
@@ -139,6 +234,7 @@ for (const state of states) {
 
   test(`does not scroll sideways ${state.name}`, async ({ page }) => {
     await state.open(page);
+    await openRows(page);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

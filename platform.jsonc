@@ -2,5 +2,9 @@
   "$schema": "./node_modules/@vyoh/platform/project.schema.json",
   "name": "console", // a-z, 0-9 and dashes; folder, image and container
   "address": "console.vyoh.gg",
+  "secrets": {
+    // The key of the reader `console`, of which pulse has the hash in its list.
+    "PULSE_KEY": "example"
+  },
   "audience": "me" // "users", or "me" for a personal tool
 }
