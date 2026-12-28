@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/@vyoh/platform/project.schema.json",
+  "name": "console", // a-z, 0-9 and dashes; folder, image and container
+  "address": "console.vyoh.gg",
+  "audience": "me" // "users", or "me" for a personal tool
+}
