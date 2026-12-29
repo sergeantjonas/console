@@ -38,6 +38,9 @@ test('waits for the night of today until it is late', () => {
   const late = at('2026-12-28T06:00:00Z', { isLate: true });
   expect(daysOf(before, late)).toBe('Tue Wed Thu Fri Sat Sun Mon');
   expect(textsOf(before, late).at(-1)).toBe('none came');
+  // Someone did the one of yesterday again, in the afternoon.
+  const again = night('2026-12-27T13:00:00Z');
+  expect(textsOf([again, ...before], late).at(-1)).toBe('none came');
 });
 
 test('has every day once when the clock changes', () => {

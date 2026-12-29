@@ -191,12 +191,50 @@ test('shows the deploys and the backups of a project', async ({ page }) => {
   );
 });
 
-test('says that a history did not come, and asks again', async ({ page }) => {
+test('keeps the history that it has, and gets the next one after a fault', async ({ page }) => {
+  await page.clock.install();
   await open(page, DAYS.jobs);
-  await page.route('**/api/history?*', (route) => route.fulfill({ status: 503, json: {} }));
   const bot = job(page, 'Update bot');
   await bot.locator('summary').click();
-  await expect(bot.getByText('Its history did not come.')).toBeVisible();
+  await expect(bot.getByRole('link', { name: 'its run' })).toHaveCount(2);
+
+  // The clock is not real and the requests are, so it waits for each of them.
+  const goOnUntil = (isSo: () => Promise<boolean>) =>
+    expect(async () => {
+      await page.clock.runFor(5000);
+      expect(await isSo()).toBe(true);
+    }).toPass({ intervals: [50], timeout: 10_000 });
+  let isAway = true;
+  let failed = 0;
+  await page.route('**/api/history?*', (route) => {
+    if (!isAway) return route.fulfill({ json: { facts: [] } });
+    failed += 1;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await goOnUntil(async () => failed === 2);
+  await expect(bot.getByRole('link', { name: 'its run' })).toHaveCount(2);
+  isAway = false;
+  await goOnUntil(() => bot.getByText('Nothing of it is kept.').isVisible());
+});
+
+test('says that a history did not come, and asks again only at a click', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.jobs);
+  let asked = 0;
+  await page.route('**/api/history?*', (route) => {
+    asked += 1;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  const bot = job(page, 'Update bot');
+  await bot.locator('summary').click();
+  // It tries once more by itself.
+  await expect(async () => {
+    await page.clock.runFor(1000);
+    expect(await bot.getByText('Its history did not come.').isVisible()).toBe(true);
+  }).toPass({ intervals: [50], timeout: 10_000 });
+  expect(asked).toBe(2);
+  await page.clock.runFor(120_000);
+  expect(asked).toBe(2);
 
   await page.unroute('**/api/history?*');
   await page.route('**/api/history?*', (route) =>

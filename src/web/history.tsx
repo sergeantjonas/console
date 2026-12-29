@@ -22,8 +22,10 @@ const TEXTS = {
 function Past({ name, children }: { name: SignalName; children: (facts: Fact[]) => ReactNode }) {
   const query = useQuery({
     ...from('/api/history', historySchema, name),
-    // After an error there is a button. By itself, it would be read out every minute.
-    refetchInterval: ({ state }) => (state.status === 'error' ? false : 60_000),
+    // Without any answer there is a button, and asking by itself would read out the error
+    // every minute. With an older one there is none, so it has to go on.
+    refetchInterval: ({ state }) =>
+      state.status === 'error' && state.data === undefined ? false : 60_000,
     networkMode: 'always',
   });
   const place = useRef<HTMLDivElement>(null);

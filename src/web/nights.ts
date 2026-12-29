@@ -57,15 +57,21 @@ type Asked = {
 const DAY = 86_400_000;
 const HOUR = DAY / 24;
 const NIGHTS = 7;
-/** After a shorter one, the senders bring what they could not send. */
+/**
+ * After a shorter one, the senders bring what they could not send. A longer one can be a
+ * restore of pulse, and that loses what came in since its dump.
+ */
 const LONG_GAP = HOUR;
 /** A night does not take as long every time. */
 const PATIENCE = 2 * HOUR;
 
-/** Whether it is so late on this day that the next one has to be there. */
-function isTimeFor(newest: Fact | undefined, sinceMidnight: number): boolean {
-  const at = newest ? Date.parse(newest.time) : 0;
-  return sinceMidnight > at - midnight(at) + PATIENCE;
+/**
+ * Whether it is so late on this day that the next one has to be there. By the earliest hour
+ * of those before, because one that someone did again says nothing about the next.
+ */
+function isTimeFor(facts: Fact[], sinceMidnight: number): boolean {
+  const hours = facts.map(({ time }) => Date.parse(time) - midnight(Date.parse(time)));
+  return sinceMidnight > Math.min(DAY, ...hours) + PATIENCE;
 }
 
 /** The last seven nights as bars. A night is a day in Brussels, and its last round counts. */
@@ -73,8 +79,7 @@ export function nightsOf(facts: Fact[], { now, gaps, isLate, database }: Asked):
   const on = (day: number) => facts.find(({ time }) => dayOf(time) === dayOf(new Date(day)));
   let day = midnight(now.getTime());
   // The one of today can still come. When pulse calls it late, that can be the one of yesterday.
-  if (!on(day) && !(isLate && isTimeFor(facts[0], now.getTime() - day)))
-    day = midnight(day - DAY / 2);
+  if (!on(day) && !(isLate && isTimeFor(facts, now.getTime() - day))) day = midnight(day - DAY / 2);
   const bars: BarOfRow[] = [];
   let next = day + 1.5 * DAY;
   while (bars.length < NIGHTS) {

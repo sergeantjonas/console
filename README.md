@@ -67,7 +67,8 @@ platform repo.
   passes on `GET /api/facts` of pulse. It gives only what is in the last state.
 - **A backup is good** when it was made, tested, and stored in every place. A night is a day in
   Brussels, and its last round counts. "none came" is only for a night that pulse could have
-  heard of: not before its first one, and not when pulse was away for more than an hour (`src/web/nights.ts`).
+  heard of: not before its first one, and not when pulse was away for more than an hour
+  (`src/web/nights.ts`).
 - **Every age goes on by itself,** by the clock of the server (`src/web/times.tsx`).
 - **A kind of problem that the page does not know** is shown by its own name and its
   subject. The ones that it knows have their words in `src/web/words.ts`.
