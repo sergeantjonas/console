@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { sitesSchema } from '../src/contract/sites.ts';
 import { type Answer, answerSchema } from '../src/contract/state.ts';
 import { buildApp } from '../src/server/app.ts';
 import { askPulse, type PulseOptions } from '../src/server/pulse.ts';
@@ -46,6 +47,30 @@ test('passes on what pulse says, also what only its senders know', async () => {
   expect(state?.signals.map(({ fact }) => fact?.data)).toEqual(
     given?.signals.map(({ fact }) => fact?.data),
   );
+});
+
+test('passes on the sites, and keeps the last ones when only those stay away', async () => {
+  const sites = sitesSchema.parse(DAYS.bad.sites);
+  const ask = makeConsole();
+  expect(await ask()).toMatchObject({ trouble: null, sites: null });
+  pulse.sites = DAYS.bad.sites;
+  expect((await ask()).sites).toEqual(sites);
+  pulse.sites = { sites: 'none' };
+  const after = await ask();
+
+  expect(after.trouble).toBeNull();
+  expect(after.sites).toEqual(sites);
+});
+
+test('does not wait long for the sites when they do not come', async () => {
+  pulse.sites = 'hangs';
+  const ask = makeConsole({ timeoutMs: 3000 });
+  const start = performance.now();
+  const { trouble, state } = await ask();
+
+  expect(performance.now() - start).toBeLessThan(2500);
+  expect(trouble).toBeNull();
+  expect(state?.lastRoundAt).toBe(given?.lastRoundAt);
 });
 
 type Send = typeof pulse.answer;
@@ -137,7 +162,7 @@ test('writes in its log that pulse is gone, and never the key', async () => {
   const log = {
     warn: (details: object, message: string) =>
       void lines.push(message, inspect(details, { depth: 9 })),
-    info: (message: string) => void lines.push(message),
+    info: (_details: object, message: string) => void lines.push(message),
   };
   const never = new AbortController().signal;
   const options = { address: pulse.address, key: KEY, reuseMs: -1 };

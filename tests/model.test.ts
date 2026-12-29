@@ -95,3 +95,66 @@ test('names a sender that never reported', () => {
     status: { mark: 'late', word: 'never reported' },
   });
 });
+
+const siteOf = (view: View, address: string) =>
+  view.groups?.flatMap(({ sites }) => sites).find((one) => one.address === address);
+
+test('says what else belongs to a problem', () => {
+  const linesOf = (view: View) => view.problems.map(({ also }) => also);
+  expect(linesOf(viewOf(DAYS.bad, null))).toEqual([[], [], [], ['Also down: artifacts.vyoh.gg']]);
+  // Of these all parts count alike, so the first is not left out, and none stands there twice.
+  expect(linesOf(viewOf(DAYS.manyDown, null))).toEqual([
+    [
+      'Down: sonarr.vyoh.gg, radarr.vyoh.gg, bazarr.vyoh.gg, hydra.vyoh.gg, nzb.vyoh.gg, deluge.vyoh.gg, tautulli.vyoh.gg',
+      'Not known now: files.vyoh.gg',
+    ],
+    ['Silent: Server vyoh, Server vyoh-argus'],
+    ['Still to report: The backups of vyoh, the system updates of vyoh, drill'],
+  ]);
+  // While pulse is silent, nobody knows whether it still is.
+  expect(linesOf(viewOf(DAYS.away, null)).at(-1)).toEqual(['Not known now: artifacts.vyoh.gg']);
+  expect(viewOf(DAYS.manyDown, null).problems[0]).toMatchObject({
+    title: 'Every site of Media',
+    text: null,
+  });
+});
+
+test('gives each site its state, and why it is down', () => {
+  const view = viewOf(DAYS.bad, null);
+
+  expect(view.groups?.map(({ sites }) => sites.length)).toEqual([8, 3, 9]);
+  expect(siteOf(view, 'artifacts.vyoh.gg')).toMatchObject({
+    status: { mark: 'broken' },
+    reason: 'it answered 502',
+    lastCheck: null,
+  });
+  expect(view.projects.find(({ name }) => name === 'artifacts')?.site).toMatchObject({
+    status: { mark: 'broken' },
+  });
+});
+
+test('knows of no site how it is when the last check is old, or pulse is silent', () => {
+  for (const day of ['sitesOld', 'away', 'stopped', 'sitesUnknown'] as const) {
+    const sites = viewOf(DAYS[day], null).groups?.flatMap((group) => group.sites) ?? [];
+    expect(sites).toHaveLength(20);
+    expect(new Set(sites.map(({ status }) => status.mark))).toEqual(new Set(['unknown']));
+    // Pulse went on checking on that day, so there it is not the check that is old.
+    expect(sites.every(({ lastCheck }) => lastCheck === null)).toBe(day === 'sitesUnknown');
+  }
+});
+
+test.each([
+  ['backups', 'The backups of vyoh failed'],
+  ['copies', 'The copies on vyoh are not all there'],
+  ['drill', 'The copies at vyoh cannot all be used'],
+  ['system-updates', 'Server vyoh does not get its system updates'],
+  ['restart', 'Server vyoh has to be restarted'],
+  ['update-bot', 'The update bot failed'],
+])('has words for a failure of %s', (type, sentence) => {
+  const part = { source: 'someone', type: `gg.vyoh.${type}`, subject: 'vyoh' };
+  const about = { id: '1', kind: 'failed', subject: 'vyoh', server: 'vyoh', since: '' };
+  const problem: Problem = { ...about, parts: [part], message: 'sent' };
+  const { title, status } = wordsOf(problem, undefined);
+
+  expect(`${title} ${status.word}`).toBe(sentence);
+});

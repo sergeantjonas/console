@@ -1,7 +1,8 @@
+import { Bar } from '@vyoh/ui/bars';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { bytes, duration, moment } from './format.ts';
 import type { Amount, ServerView } from './model.ts';
-import { Bar, Containers, Figure, Shape, Word } from './parts.tsx';
+import { Containers, Figure, Shape, Word } from './parts.tsx';
 
 export function Server({
   server,
@@ -82,7 +83,7 @@ function Room({ label, amount, isOld }: { label: string; amount: Amount | null; 
     <>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="contents">
-        <Bar {...amount} faded={isOld} />
+        <Bar value={amount.used} max={amount.total} className={isOld ? 'opacity-50' : ''} />
         <span className="text-right text-muted-foreground">
           <Figure className={isOld ? '' : 'text-foreground'}>{free}</Figure>
           {unit === unitOfTotal ? '' : ` ${unit}`} free of <Figure>{total}</Figure> {unitOfTotal}

@@ -1,3 +1,4 @@
+import type { SitesGivenByPulse as Sites } from '../src/contract/sites.ts';
 import type { Answer, GivenByPulse as State } from '../src/contract/state.ts';
 
 type Signal = State['signals'][number];
@@ -69,6 +70,17 @@ function signal(
     ...rest,
   };
 }
+
+const site = (address: string): SignalName => ({
+  source: 'pulse',
+  type: 'gg.vyoh.site',
+  subject: address,
+});
+/** What pulse found at a site itself. */
+const looked = (address: string, more: Partial<Signal> & { text?: string }): Signal => ({
+  ...signal('vyoh-argus', 'site', address, ago(20 * S), {}, more),
+  source: 'pulse',
+});
 
 const V = {
   hello: { deployNumber: 22, commit: '4f1c2aa91d0e5b7738cd21ab4410ffb2a6390c11' },
@@ -243,7 +255,7 @@ export const badDay: State = {
       server: 'vyoh-argus',
       since: ago(3 * M),
       openedAt: ago(2 * M),
-      parts: [nameOf('vyoh-argus', 'container', 'artifacts/app')],
+      parts: [nameOf('vyoh-argus', 'container', 'artifacts/app'), site('artifacts.vyoh.gg')],
       message: 'waiting',
     },
   ],
@@ -299,20 +311,146 @@ export const badDay: State = {
     deploy('vyoh-argus', 'console', V.console, ago(2 * D)),
     deploy('vyoh-argus', 'pulse', V.pulse, ago(26 * H)),
     signal('vyoh-argus', 'container', 'pulse/app', ago(2 * D + 5 * H - 2 * M)),
+    looked('artifacts.vyoh.gg', { text: 'it answered 502', project: 'artifacts' }),
   ],
 };
 
-const answer = (state: State | null, more: Partial<Answer> = {}): Answer => ({
+const SITES: [address: string, group: string, falls: [daysAgo: number, minutes: number][]][] = [
+  ['vyoh.gg', 'sites', [[20.4, 11]]],
+  ['www.vyoh.gg', 'sites', []],
+  ['engram.vyoh.gg', 'sites', [[44.1, 7]]],
+  ['hello.vyoh.gg', 'sites', []],
+  ['artifacts.vyoh.gg', 'sites', []],
+  ['trial.vyoh.gg', 'sites', []],
+  ['console.vyoh.gg', 'sites', []],
+  ['pulse.vyoh.gg', 'sites', []],
+  ['api.vyoh.gg', 'services', []],
+  ['api.engram.vyoh.gg', 'services', [[44.1, 9]]],
+  ['notify.vyoh.gg', 'services', []],
+  ['plex.vyoh.gg', 'media', [[2.2, 14]]],
+  ['sonarr.vyoh.gg', 'media', [[0.3, 6]]],
+  ['radarr.vyoh.gg', 'media', []],
+  [
+    'bazarr.vyoh.gg',
+    'media',
+    [60, 41.5, 30, 12, 7.5, 3].map((day): [number, number] => [day, 20 + day]),
+  ],
+  ['hydra.vyoh.gg', 'media', []],
+  ['nzb.vyoh.gg', 'media', []],
+  ['deluge.vyoh.gg', 'media', []],
+  ['tautulli.vyoh.gg', 'media', []],
+  ['files.vyoh.gg', 'media', []],
+];
+
+type Shown = { down?: Record<string, number>; days?: number; unknown?: boolean };
+/** `down` says for how many minutes a site is down. */
+function sitesOf({ down = {}, days = 90, unknown = false }: Shown = {}): Sites {
+  const watchedFrom = ago(days * D);
+  return {
+    now: ago(3 * S),
+    checkedAt: ago(20 * S),
+    groups: [
+      { id: 'sites', name: 'Sites and apps' },
+      { id: 'services', name: 'Services' },
+      { id: 'media', name: 'Media' },
+    ],
+    gaps: days > 34 ? [{ from: ago(34 * D), until: ago(33 * D) }] : [],
+    sites: SITES.map(([address, group, falls]) => {
+      const outages: Sites['sites'][number]['outages'] = falls
+        .filter(([day]) => day < days)
+        .map(([day, minutes]) => ({ from: ago(day * D), until: ago(day * D - minutes * M) }));
+      const minutes = down[address];
+      const lastUntil = outages.at(-1)?.until ?? watchedFrom;
+      if (minutes !== undefined) outages.push({ from: ago(minutes * M), until: null });
+      return {
+        name: address,
+        address,
+        group,
+        state: unknown ? 'unknown' : minutes === undefined ? 'up' : 'down',
+        since: unknown ? ago(H) : minutes === undefined ? lastUntil : ago(minutes * M),
+        watchedFrom,
+        outages,
+      };
+    }),
+  };
+}
+
+const about = (id: string, more: Partial<State['problems'][number]>) => ({
+  id,
+  kind: 'failed',
+  subject: null,
+  server: 'vyoh-argus',
+  since: ago(9 * M),
+  openedAt: ago(7 * M),
+  parts: [],
+  message: 'sent',
+  ...more,
+});
+const named = (source: string, type: string, subject: string | null): SignalName => ({
+  source,
+  type: `gg.vyoh.${type}`,
+  subject,
+});
+
+/** What pulse makes of sites, and problems that are about many things at once. */
+const isBehindPlex = (name: string, group: string) => group === 'media' && name !== 'plex.vyoh.gg';
+const manyDown: State = {
+  ...goodDay,
+  signals: [
+    ...goodDay.signals,
+    // Of the last one nothing is known now, and it stays a part of the problem.
+    ...SITES.filter(([name, group]) => isBehindPlex(name, group)).map(([name]) =>
+      looked(name, {
+        text: 'it did not answer within 10 seconds',
+        server: 'vyoh',
+        ...(name === 'files.vyoh.gg' && { state: 'unknown' }),
+      }),
+    ),
+  ],
+  problems: [
+    about('m1', {
+      kind: 'group-down',
+      subject: 'media',
+      server: 'vyoh',
+      parts: SITES.filter(([name, group]) => isBehindPlex(name, group)).map(([address]) =>
+        site(address),
+      ),
+    }),
+    about('m2', {
+      kind: 'nothing-arrives',
+      parts: [nameOf('vyoh', 'server', 'vyoh'), nameOf('vyoh-argus', 'server', 'vyoh-argus')],
+    }),
+    about('m3', {
+      kind: 'pulse-was-away',
+      parts: [
+        named('backups.vyoh', 'backups', 'vyoh'),
+        named('scripts.vyoh', 'system-updates', 'vyoh'),
+        named('scripts.vyoh', 'system-updates', 'vyoh'),
+        named('drill', 'drill', null),
+      ],
+    }),
+  ],
+};
+const allMedia = Object.fromEntries(
+  SITES.filter(([name, group]) => isBehindPlex(name, group)).map(([name]) => [name, 9]),
+);
+
+const answer = (
+  state: State | null,
+  more: Partial<Answer> = {},
+  sites: Sites | null = state && sitesOf(),
+): Answer => ({
   now: NOW.toISOString(),
   trouble: null,
   answeredAt: state && ago(3 * S),
   state,
+  sites,
   ...more,
 });
 
 /** The same answer, but given that long ago. */
-const earlier = (state: State, ms: number): State =>
-  JSON.parse(JSON.stringify(state), (_key, value) =>
+const earlier = <What>(what: What, ms: number): What =>
+  JSON.parse(JSON.stringify(what), (_key, value) =>
     typeof value === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value)
       ? new Date(Date.parse(value) - ms).toISOString()
       : value,
@@ -404,16 +542,24 @@ const unsettled: State = {
   ),
 };
 
+const isDown = { down: { 'artifacts.vyoh.gg': 3 } };
 const away = { trouble: 'no-answer', answeredAt: ago(14 * M) } as const;
 
 /** What the console answers its page, by the day that it is. */
 export const DAYS = {
   good: answer(goodDay),
-  bad: answer(badDay),
+  bad: answer(badDay, {}, sitesOf(isDown)),
+  manyDown: answer(manyDown, {}, sitesOf({ down: allMedia })),
+  /** Pulse goes on checking while it is cut off, and knows nothing by it. */
+  sitesUnknown: answer(goodDay, {}, sitesOf({ unknown: true })),
+  /** The first two days that pulse looked at the sites. */
+  young: answer(goodDay, {}, sitesOf({ days: 1.5 })),
+  noSites: answer(goodDay, {}, null),
+  sitesOld: answer(goodDay, {}, earlier(sitesOf(isDown), 4 * M)),
   notHeard: answer(notHeard),
   unsettled: answer(unsettled),
-  away: answer(earlier(badDay, 14 * M), away),
-  stopped: answer(earlier(goodDay, 23 * M)),
+  away: answer(earlier(badDay, 14 * M), away, earlier(sitesOf(isDown), 14 * M)),
+  stopped: answer(earlier(goodDay, 23 * M), {}, earlier(sitesOf(), 23 * M)),
   never: answer(null, { trouble: 'no-answer' }),
   strange: answer(strange),
 };

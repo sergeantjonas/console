@@ -1,5 +1,16 @@
+import type { SiteAnswer, Sites } from '../contract/sites.ts';
 import type { Answer, Problem, Signal, Trouble } from '../contract/state.ts';
-import { CONTAINER, DEPLOY, REPORT, wordsOf } from './words.ts';
+import { edgesOf, type Reach, type Strip, stripOf } from './strip.ts';
+import {
+  ABOUT_MANY,
+  alsoOf,
+  CERTIFICATE,
+  CONTAINER,
+  DEPLOY,
+  REPORT,
+  SITE,
+  wordsOf,
+} from './words.ts';
 
 /** Each has a shape of its own beside its word. */
 export type Mark = 'fine' | 'late' | 'broken' | 'unknown';
@@ -32,6 +43,22 @@ export type ServerView = {
   memory: Amount | null;
   others: ContainerView[];
 };
+export type SiteView = {
+  address: string;
+  group: string;
+  status: Status;
+  /** Since when it is so. For what is not known, since when nobody looks. */
+  since: string;
+  /** The last check, when that says nothing about now. */
+  lastCheck: string | null;
+  watchedFrom: string;
+  /** Why it is down. */
+  reason: string | null;
+  certificateUntil: string | null;
+  /** The newest first. */
+  outages: SiteAnswer['outages'];
+  strips: Record<Reach, Strip>;
+};
 type Version = { deployNumber: number; commit: string };
 export type ProjectView = {
   name: string;
@@ -43,12 +70,17 @@ export type ProjectView = {
   wanted: Version | null;
   heldSince: string | null;
   containers: ContainerView[];
+  /** null when pulse does not check it, and "unknown" when it told of no site at all. */
+  site: SiteView | 'unknown' | null;
 };
+export type SiteGroup = { id: string; name: string; sites: SiteView[] };
 export type ProblemView = {
   id: string;
   status: Status;
   title: string;
   text: string | null;
+  /** What else it explains. */
+  also: string[];
   server: string | null;
   since: string;
   until: string | null;
@@ -65,6 +97,8 @@ export type View = {
   missed: ProblemView[];
   servers: ServerView[];
   projects: ProjectView[];
+  /** Of the sites. null when pulse has not told about them. */
+  groups: SiteGroup[] | null;
   /** What is late or failed, while pulse waits before it calls that a problem. */
   unsettled: string[];
   /** What pulse itself calls unknown. */
@@ -84,6 +118,7 @@ export function viewOf(answer: Answer | undefined, ofPage: Doubt | null): View {
       missed: [],
       servers: [],
       projects: [],
+      groups: null,
       unsettled: [],
       unknown: 0,
     };
@@ -95,15 +130,22 @@ export function viewOf(answer: Answer | undefined, ofPage: Doubt | null): View {
   const isStopped = looksUntil < Date.parse(answer.answeredAt ?? answer.now);
   const doubt = own ?? (isStopped ? 'stopped' : null);
   const reports = signals.filter(({ type }) => type === REPORT);
+  const names = answer.sites?.groups ?? [];
+  const sites = sitesOf(answer, signals, doubt !== null);
   return {
     doubt,
     asOf: lastRoundAt,
-    problems: state.problems.map((one) => problemOf(one, signals, one.message)),
-    missed: state.missed.map((one) => problemOf(one, signals, null, one.closedAt)),
+    problems: state.problems.map((one) =>
+      problemOf(one, signals, names, doubt !== null, one.message),
+    ),
+    missed: state.missed.map((one) =>
+      problemOf(one, signals, names, doubt !== null, null, one.closedAt),
+    ),
     servers: reports.map((report) => serverOf(report, signals, doubt !== null)),
     projects: reports
-      .flatMap((report) => projectsOf(report, signals, doubt !== null))
+      .flatMap((report) => projectsOf(report, signals, answer.sites ? sites : null, doubt !== null))
       .sort((one, other) => one.name.localeCompare(other.name)),
+    groups: groupsOf(answer.sites?.groups, sites),
     unsettled: [
       ...new Set(
         signals
@@ -113,6 +155,58 @@ export function viewOf(answer: Answer | undefined, ofPage: Doubt | null): View {
     ],
     unknown: signals.filter((one) => one.state === 'unknown').length,
   };
+}
+
+/** Pulse checks them every minute, so after this it has stopped. */
+const LONGEST_WITHOUT_CHECK = 3 * 60 * 1000;
+const SITE_STATUS: Record<SiteAnswer['state'], Status> = {
+  up: { mark: 'fine', word: 'fine' },
+  down: { mark: 'broken', word: 'down' },
+  unknown: { mark: 'unknown', word: 'unknown' },
+};
+
+/** One that names no group of the list still has to be seen. */
+function groupsOf(groups: Sites['groups'] | undefined, sites: SiteView[]): SiteGroup[] | null {
+  if (!groups) return null;
+  const known = groups.map((one) => ({
+    ...one,
+    sites: sites.filter(({ group }) => group === one.id),
+  }));
+  const others = sites.filter(({ group }) => !groups.some(({ id }) => id === group));
+  return [...known, { id: 'others', name: 'Others', sites: others }].filter(
+    (group) => group.sites.length > 0,
+  );
+}
+
+function sitesOf({ sites: all, now }: Answer, signals: Signal[], isDoubtful: boolean): SiteView[] {
+  if (!all) return [];
+  const { checkedAt, gaps, sites } = all;
+  const isLost = isDoubtful || Date.parse(checkedAt) + LONGEST_WITHOUT_CHECK < Date.parse(now);
+  const edges = {
+    quarter: edgesOf('quarter', Date.parse(now)),
+    day: edgesOf('day', Date.parse(now)),
+  };
+  const end = Date.parse(checkedAt);
+  return sites.map((site) => {
+    const address = site.address ?? site.name;
+    const its = (type: string) =>
+      signals.find((one) => one.type === type && one.subject === address)?.fact;
+    return {
+      address,
+      group: site.group,
+      status: SITE_STATUS[isLost ? 'unknown' : site.state],
+      since: site.since,
+      lastCheck: isLost ? checkedAt : null,
+      watchedFrom: site.watchedFrom,
+      reason: site.state === 'down' && !isLost ? (its(SITE)?.text ?? null) : null,
+      certificateUntil: time(its(CERTIFICATE)?.data.expires),
+      outages: site.outages.toReversed(),
+      strips: {
+        quarter: stripOf(site, gaps, edges.quarter, end),
+        day: stripOf(site, gaps, edges.day, end),
+      },
+    };
+  });
 }
 
 const UNKNOWN: Status = { mark: 'unknown', word: 'Unknown' };
@@ -148,7 +242,12 @@ function statusOfReport({ state, why }: Signal): Status {
 const amountOf = (left: number | null, total: number | null): Amount | null =>
   left === null || !total ? null : { used: total - left, total };
 
-function projectsOf(report: Signal, signals: Signal[], isDoubtful: boolean): ProjectView[] {
+function projectsOf(
+  report: Signal,
+  signals: Signal[],
+  sites: SiteView[] | null,
+  isDoubtful: boolean,
+): ProjectView[] {
   const server = report.server ?? report.source;
   const { data = {} } = report.fact ?? {};
   const isLost = isDoubtful || report.state === 'late' || report.state === 'unknown';
@@ -160,6 +259,7 @@ function projectsOf(report: Signal, signals: Signal[], isDoubtful: boolean): Pro
     const wanted = versionOf(project.wanted);
     const told = deploy?.fact?.data;
     return {
+      site: sites ? (sites.find((site) => site.address === project.address) ?? null) : 'unknown',
       name,
       address: str(project.address),
       server,
@@ -195,6 +295,7 @@ function statusOfProject(own: Signal[], isLive: boolean): Status {
     if (one.state === 'late') return { mark: 'late', word: 'Late' };
     if (one.type === DEPLOY) return { mark: 'broken', word: 'Deploy failed' };
     if (one.type === CONTAINER) return { mark: 'broken', word: 'Does not stay up' };
+    if (one.type === SITE) return { mark: 'broken', word: 'Site is down' };
     return { mark: 'broken', word: 'Broken' };
   });
   if (!isLive) all.push({ mark: 'unknown', word: 'Not live yet' });
@@ -238,10 +339,12 @@ function containerOf(
 function problemOf(
   problem: Problem,
   signals: Signal[],
+  groups: Sites['groups'],
+  isDoubtful: boolean,
   message: string | null,
   until: string | null = null,
 ): ProblemView {
-  const { id, server, since, parts } = problem;
+  const { id, kind, server, since, parts } = problem;
   const [first] = parts;
   const signal =
     first &&
@@ -249,19 +352,25 @@ function problemOf(
       ({ source, type, subject }) =>
         source === first.source && type === first.type && subject === first.subject,
     );
-  const { status, title, text } = wordsOf(problem, signal);
+  const { status, title, text } = wordsOf(problem, signal, groups);
   return {
     id,
     status,
     title,
-    // Of one that is over, the newest fact is about something else.
-    text: text ?? (until ? null : (signal?.fact?.text ?? null)),
+    // Of one that is over, the newest fact is about something else. And when a problem is
+    // about many, the reason of the first says too little.
+    text: text ?? (until || !isAboutOne(kind) ? null : (signal?.fact?.text ?? null)),
+    // What is over says nothing about how the others are.
+    also: until ? [] : alsoOf(problem, isDoubtful ? [] : signals),
     server,
     since,
     until,
     told: message === null ? null : (TOLD[message] ?? message),
   };
 }
+
+/** Also a kind that the page does not know. Of those that it does, these are about many. */
+const isAboutOne = (kind: string) => !ABOUT_MANY.has(kind);
 
 const TOLD: Record<string, string> = {
   sent: 'Told on Discord',

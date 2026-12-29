@@ -2,6 +2,82 @@
 // `pnpm platform contract take pulse` brings what pulse has now, so change neither.
 
 export interface Pulse {
+  "GET /api/sites": {
+    "200": {
+      /**
+       * The clock of pulse when it sent this. The rest can come from its memory.
+       */
+      now: string;
+      /**
+       * When pulse last checked the sites. An old time means that nobody knows.
+       */
+      checkedAt: string;
+      /**
+       * In the order of the page.
+       */
+      groups: {
+        id: string;
+        name: string;
+      }[];
+      sites: {
+        /**
+         * What the page calls it: mostly its address.
+         */
+        name: string;
+        /**
+         * Without https. null for sites that are one line together.
+         */
+        address: string | null;
+        /**
+         * The id of a group.
+         */
+        group: string;
+        /**
+         * "down" after three failed checks in a row.
+         */
+        state: "up" | "down" | "unknown";
+        /**
+         * For "down" the first check that failed, for "unknown" when that began, and for "up" the first good check after the last outage, or `watchedFrom` when there was none.
+         */
+        since: string;
+        /**
+         * The first check, or 90 days ago when that is later.
+         */
+        watchedFrom: string;
+        /**
+         * Of the last 90 days, the oldest first, without overlap. At most 300: with more, the oldest are left out and `watchedFrom` is later.
+         */
+        outages: {
+          /**
+           * When it began.
+           */
+          from: string;
+          /**
+           * null while it lasts.
+           */
+          until: string | null;
+        }[];
+      }[];
+      /**
+       * When nobody knows how the sites were, the oldest first, without overlap. An outage ends where one begins.
+       */
+      gaps: {
+        /**
+         * When it began.
+         */
+        from: string;
+        /**
+         * null while it lasts.
+         */
+        until: string | null;
+      }[];
+    };
+    "503": {
+      statusCode: 503;
+      error: string;
+      message: string;
+    };
+  };
   "GET /api/state": {
     "200": {
       /**

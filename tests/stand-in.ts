@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 export async function startPulse(key: string) {
   const pulse = {
     asked: 0,
+    /** What `/api/sites` answers. null is a 503, as before the first check, and "hangs" no answer at all. */
+    sites: null as unknown,
     answer: (response: ServerResponse): void => void response.end(),
     json: (body: unknown) => {
       pulse.answer = (response) => {
@@ -19,8 +21,14 @@ export async function startPulse(key: string) {
     },
   };
   const server = createServer((request, response) => {
-    pulse.asked += 1;
     const isKnown = request.headers.authorization === `Bearer ${key}`;
+    if (request.url === '/api/sites' && isKnown) {
+      if (pulse.sites === 'hangs') return;
+      response.writeHead(pulse.sites ? 200 : 503, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(pulse.sites));
+      return;
+    }
+    if (request.url === '/api/state') pulse.asked += 1;
     if (request.url !== '/api/state') response.statusCode = 404;
     else if (!isKnown) response.statusCode = 401;
     if (response.statusCode !== 200) response.end();
