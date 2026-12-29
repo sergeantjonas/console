@@ -1,14 +1,16 @@
 import type { SignalName } from '../contract/history.ts';
 import type { SiteAnswer, Sites } from '../contract/sites.ts';
 import type { Answer, Problem, Signal, Trouble } from '../contract/state.ts';
-import { edgesOf, type Reach, type Strip, stripOf } from './strip.ts';
+import { edgesOf, type Strip, stripOf } from './strip.ts';
 import {
   ABOUT_MANY,
   alsoOf,
   BACKUPS,
   CERTIFICATE,
+  COLLECTOR,
   CONTAINER,
   DEPLOY,
+  DISK,
   type JobKind,
   jobOf,
   listOf,
@@ -41,12 +43,25 @@ export type ContainerView = {
   memory: number | null;
   limit: number | null;
 };
+/** How pulse judges the disk of a server. */
+export type RoomView = {
+  isFilling: boolean;
+  size: number;
+  used: number;
+  /** What may be used at most. Less than its size when room has to stay free. */
+  limit: number;
+  /** null while too few days are known. */
+  perDay: number | null;
+  /** null when it does not grow, or that is years away. */
+  fullOn: string | null;
+};
 export type ServerView = {
   name: string;
   status: Status;
   heardAt: string | null;
   disk: Amount | null;
   memory: Amount | null;
+  room: RoomView | null;
   others: ContainerView[];
 };
 export type SiteView = {
@@ -61,9 +76,10 @@ export type SiteView = {
   /** Why it is down. */
   reason: string | null;
   certificateUntil: string | null;
-  /** The newest first. */
+  /** The oldest first, and the same list for as long as nothing changed. */
   outages: SiteAnswer['outages'];
-  strips: Record<Reach, Strip>;
+  /** Of 90 days. */
+  strip: Strip;
 };
 export type JobView = {
   key: string;
@@ -106,6 +122,8 @@ export type ProblemView = {
   since: string;
   until: string | null;
   told: string | null;
+  /** Which graph belongs to it: the memory of a container, or the disk of a server. */
+  graph: { of: 'container'; server: string; name: string } | { of: 'disk'; server: string } | null;
 };
 /** Beside what is wrong with pulse: it did no round, or this page heard nothing itself. */
 export type Doubt = Trouble | 'stopped' | 'no-console' | 'asking';
@@ -204,10 +222,7 @@ function sitesOf({ sites: all, now }: Answer, signals: Signal[], isDoubtful: boo
   if (!all) return [];
   const { checkedAt, gaps, sites } = all;
   const isLost = isDoubtful || Date.parse(checkedAt) + LONGEST_WITHOUT_CHECK < Date.parse(now);
-  const edges = {
-    quarter: edgesOf('quarter', Date.parse(now)),
-    day: edgesOf('day', Date.parse(now)),
-  };
+  const edges = edgesOf(Date.parse(now));
   const end = Date.parse(checkedAt);
   return sites.map((site) => {
     const address = site.address ?? site.name;
@@ -222,17 +237,14 @@ function sitesOf({ sites: all, now }: Answer, signals: Signal[], isDoubtful: boo
       watchedFrom: site.watchedFrom,
       reason: site.state === 'down' && !isLost ? (its(SITE)?.text ?? null) : null,
       certificateUntil: time(its(CERTIFICATE)?.data.expires),
-      outages: site.outages.toReversed(),
-      strips: {
-        quarter: stripOf(site, gaps, edges.quarter, end),
-        day: stripOf(site, gaps, edges.day, end),
-      },
+      outages: site.outages,
+      strip: stripOf(site, gaps, edges, end),
     };
   });
 }
 
 /** What the page shows elsewhere. All others are jobs, also of a type that it does not know. */
-const NO_JOBS = new Set([REPORT, DEPLOY, CONTAINER, SITE, CERTIFICATE]);
+const NO_JOBS = new Set([REPORT, DEPLOY, CONTAINER, SITE, CERTIFICATE, DISK, COLLECTOR]);
 
 function jobsOf(signals: Signal[], isDoubtful: boolean): JobView[] {
   return signals
@@ -280,15 +292,31 @@ function serverOf(report: Signal, signals: Signal[], isDoubtful: boolean): Serve
   const memory = isRec(data.memory) ? data.memory : {};
   const projects = recs(data.projects).map(({ name }) => name);
   const isLost = isDoubtful || report.state === 'late' || report.state === 'unknown';
+  const name = subject ?? report.server ?? source;
   return {
-    name: subject ?? report.server ?? source,
+    name,
     status: isDoubtful ? UNKNOWN : statusOfReport(report),
     heardAt: fact?.receivedAt ?? null,
     disk: amountOf(num(disk.free), num(disk.total)),
     memory: amountOf(num(memory.available), num(memory.total)),
+    room: roomOf(signals.find((one) => one.type === DISK && one.subject === name)),
     others: recs(data.containers)
       .filter(({ name }) => !projects.includes(str(name)?.split('/')[0]))
       .map((one) => containerOf(one, report, signals, isLost, str(one.name) ?? '?')),
+  };
+}
+
+function roomOf(signal: Signal | undefined): RoomView | null {
+  const data = signal?.fact?.data ?? {};
+  const [size, used, limit] = [num(data.size), num(data.used), num(data.limit)];
+  if (size === null || used === null || limit === null) return null;
+  return {
+    isFilling: signal?.state === 'failed',
+    size,
+    used,
+    limit,
+    perDay: num(data.perDay),
+    fullOn: time(data.fullOn),
   };
 }
 
@@ -433,7 +461,14 @@ function problemOf(
     since,
     until,
     told: message === null ? null : (TOLD[message] ?? message),
+    graph: until ? null : graphOf(problem),
   };
+}
+
+function graphOf({ server, parts: [first] }: Problem): ProblemView['graph'] {
+  if (!server || !first?.subject) return null;
+  if (first.type === CONTAINER) return { of: 'container', server, name: first.subject };
+  return first.type === DISK ? { of: 'disk', server } : null;
 }
 
 /** Also a kind that the page does not know. Of those that it does, these are about many. */

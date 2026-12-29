@@ -1,9 +1,11 @@
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { type Numbers, numbersSchema } from '../src/contract/numbers.ts';
 import { sitesSchema } from '../src/contract/sites.ts';
 import { type Answer, answerSchema } from '../src/contract/state.ts';
 import { buildApp } from '../src/server/app.ts';
 import { askPulse, type PulseOptions } from '../src/server/pulse.ts';
+import { containerOf, runsOf } from './numbers.ts';
 import { DAYS, historyOf } from './samples.ts';
 import { startPulse } from './stand-in.ts';
 
@@ -205,6 +207,133 @@ test('gives the history of what is on the page, and of nothing else', async () =
   expect((await look({ ...name, subject: 'something-else' })).statusCode).toBe(404);
   expect((await look({ type: name.type })).statusCode).toBe(400);
   expect(pulse.askedFor).toHaveLength(asked);
+});
+
+const OF_SERVER = [
+  'processor',
+  'processorHighest',
+  'memoryUsedBytes',
+  'memoryUsedBytesHighest',
+  'diskUsedBytes',
+  'receivedBytesPerSecond',
+  'receivedBytesPerSecondHighest',
+  'sentBytesPerSecond',
+  'sentBytesPerSecondHighest',
+];
+const serversFrom = (from: string, list: (number | null)[]) => ({
+  from,
+  stepSeconds: 600,
+  servers: [
+    {
+      name: 'vyoh',
+      since: from,
+      cores: 4,
+      memoryBytes: 8,
+      diskBytes: 9,
+      ...Object.fromEntries(OF_SERVER.map((name) => [name, list])),
+    },
+  ],
+});
+const sitesFrom = (from: string, answerMs: (number | null)[]) => ({
+  from,
+  stepSeconds: 600,
+  sites: [{ address: 'vyoh.gg', since: null, answerMs }],
+});
+function makeNumbers() {
+  const app = buildApp({
+    logger: false,
+    pulse: { address: pulse.address, key: KEY, timeoutMs: 300, numbersTimeoutMs: 300, reuseMs: -1 },
+  });
+  apps.push(app);
+  return app;
+}
+
+test('puts the numbers on the same steps, and keeps the last ones of what stays away', async () => {
+  const app = makeNumbers();
+  const ask = async () => {
+    const response = await app.inject('/api/numbers?period=day');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).not.toContain(KEY);
+    numbersSchema.parse(response.json());
+    // As it was sent, because the schema would leave out what is too much.
+    return response.json<Numbers>();
+  };
+  expect(await ask()).toMatchObject({ trouble: 'no-answer', answeredAt: null, graphs: null });
+
+  const month = serversFrom('2026-11-28T18:00:00.000Z', [1, 2, 3]);
+  pulse.numbers = {
+    '/api/numbers/servers?period=day': serversFrom('2026-12-28T18:10:00.000Z', [1, 2, 3]),
+    '/api/numbers/servers?period=month': month,
+    '/api/numbers/projects?period=day': {
+      from: '2026-12-28T18:10:00.000Z',
+      stepSeconds: 600,
+      projects: [],
+    },
+    '/api/numbers/sites?period=day': sitesFrom('2026-12-28T18:00:00.000Z', [10, 20, 30]),
+  };
+  const first = await ask();
+  expect(first).toMatchObject({ trouble: null, period: 'day' });
+  expect(first.graphs?.from).toBe('2026-12-28T18:10:00.000Z');
+  expect(first.graphs?.servers[0]?.processor).toEqual([1, 2, 3]);
+  // They began a step earlier, and their last step is not there yet.
+  expect(first.graphs?.sites[0]?.answerMs).toEqual([20, 30, null]);
+  expect(first.disks?.servers).toEqual([
+    { name: 'vyoh', since: month.from, diskUsedBytes: [1, 2, 3] },
+  ]);
+
+  delete pulse.numbers['/api/numbers/sites?period=day'];
+  pulse.numbers['/api/numbers/servers?period=day'] = serversFrom(
+    '2026-12-28T18:20:00.000Z',
+    [2, 3, 4],
+  );
+  const later = await ask();
+  expect(later.trouble).toBe('no-answer');
+  expect(later.graphs?.servers[0]?.processor).toEqual([2, 3, 4]);
+  expect(later.graphs?.sites[0]?.answerMs).toEqual([30, null, null]);
+
+  // Without the month only the disks are old, and nothing says that the rest is.
+  pulse.numbers['/api/numbers/sites?period=day'] = sitesFrom('2026-12-28T18:20:00.000Z', [1, 2, 3]);
+  delete pulse.numbers['/api/numbers/servers?period=month'];
+  const withoutMonth = await ask();
+  expect(withoutMonth.trouble).toBeNull();
+  expect(withoutMonth.disks?.from).toBe(month.from);
+  expect((await app.inject('/api/numbers?period=year')).statusCode).toBe(400);
+});
+
+test('keeps the numbers of now and the runs, and says when they break the contract', async () => {
+  const app = makeNumbers();
+  pulse.numbers = {
+    '/api/numbers/now': { servers: [], projects: [], sites: [{ address: 'a', answerMs: 12 }] },
+    '/api/runs': { runs: runsOf().runs },
+  };
+  const now = () => app.inject('/api/numbers/now').then((one) => one.json());
+  const runs = () => app.inject('/api/runs').then((one) => one.json());
+  expect(await now()).toMatchObject({ trouble: null, latest: { sites: [{ answerMs: 12 }] } });
+  expect((await runs()).runs).toEqual(runsOf().runs);
+
+  pulse.numbers = { '/api/numbers/now': { servers: 'none' } };
+  expect(await now()).toMatchObject({
+    trouble: 'unexpected',
+    latest: { sites: [{ answerMs: 12 }] },
+  });
+  expect(await runs()).toMatchObject({ trouble: 'no-answer', runs: runsOf().runs });
+});
+
+test('gives the memory of a container only while a problem with it is open', async () => {
+  const app = makeNumbers();
+  const look = (server: string, name: string) =>
+    app.inject({ url: '/api/numbers/container', query: { server, name } });
+  expect((await look('vyoh-argus', 'artifacts/app')).statusCode).toBe(404);
+  await app.inject('/api/state');
+
+  expect((await look('vyoh-argus', 'artifacts/app')).statusCode).toBe(503);
+  const path = '/api/numbers/container?server=vyoh-argus&name=artifacts%2Fapp';
+  pulse.numbers = { [path]: containerOf() };
+  expect((await look('vyoh-argus', 'artifacts/app')).json()).toEqual(containerOf());
+  expect((await look('vyoh', 'artifacts/app')).statusCode).toBe(404);
+  expect((await look('vyoh-argus', 'pulse/app')).statusCode).toBe(404);
+  expect(new Set(pulse.askedFor)).toEqual(new Set([path]));
 });
 
 test('an unknown path under /api gives a 404 as JSON', async () => {

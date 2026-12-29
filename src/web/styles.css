@@ -7,3 +7,27 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+/* A thin line at half the height, for the graphs that are large enough to read a value from. */
+.graph-large {
+  background: linear-gradient(var(--border) 0 0) 0 50% / 100% 1px no-repeat;
+}
+
+/* The clock stays at the top, so what gets the focus stops below it. */
+html {
+  scroll-padding-top: 11rem;
+}
+@media (max-width: 40rem) {
+  html {
+    scroll-padding-top: 13.5rem;
+  }
+}
+/* On a phone on its side it would take half of the screen. */
+@media (max-height: 30rem) {
+  html {
+    scroll-padding-top: 0;
+  }
+  .clock {
+    position: static;
+  }
+}

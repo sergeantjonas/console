@@ -5,7 +5,9 @@ import {
   createRouter,
   Link,
 } from '@tanstack/react-router';
+import { type Period, periodSchema } from '../contract/numbers.ts';
 import { ConsolePage, stateQuery } from './console.tsx';
+import { nowQuery, numbersQuery, runsQuery } from './numbers.ts';
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFound,
@@ -14,10 +16,19 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
 const consoleRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
+  // A day is not in the address, and neither is what is no period.
+  validateSearch: ({ period }: Record<string, unknown>): { period?: Period } => {
+    const given = periodSchema.safeParse(period);
+    return given.success && given.data !== 'day' ? { period: given.data } : {};
+  },
+  loaderDeps: ({ search: { period = 'day' } }) => ({ period }),
   // Starts the request as soon as the address matches, before React renders.
   // Not awaited: the page shows its own waiting and error states.
-  loader: ({ context }) => {
-    void context.queryClient.prefetchQuery(stateQuery);
+  loader: ({ context: { queryClient }, deps: { period } }) => {
+    void queryClient.prefetchQuery(stateQuery);
+    void queryClient.prefetchQuery(numbersQuery(period));
+    void queryClient.prefetchQuery(nowQuery);
+    void queryClient.prefetchQuery(runsQuery);
   },
   component: ConsolePage,
 });

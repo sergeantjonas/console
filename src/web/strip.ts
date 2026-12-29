@@ -2,7 +2,6 @@ import type { SiteAnswer, Sites } from '../contract/sites.ts';
 
 /** From and until, in milliseconds. */
 type Range = readonly [from: number, until: number];
-export type Reach = 'quarter' | 'day';
 type Bar = 'up' | 'down' | 'none';
 export type Strip = {
   bars: Bar[];
@@ -15,7 +14,7 @@ export type Strip = {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const BARS = { quarter: 90, day: 96 };
+const BARS = 90;
 
 const hourInBrussels = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Brussels',
@@ -37,17 +36,11 @@ export function midnight(at: number): number {
   return off === 0 ? guess : guess + (off > 12 ? 24 - off : -off) * HOUR;
 }
 
-/** Where each bar begins, and where the last one ends. */
-export function edgesOf(reach: Reach, now: number): number[] {
-  if (reach === 'day') {
-    return Array.from(
-      { length: BARS.day + 1 },
-      (_, at) => now - (BARS.day - at) * (DAY / BARS.day),
-    );
-  }
+/** Where the bar of each day begins, and where the last one ends. */
+export function edgesOf(now: number): number[] {
   const edges = [now];
   let day = midnight(now);
-  for (let at = 0; at < BARS.quarter; at += 1) {
+  for (let at = 0; at < BARS; at += 1) {
     edges.unshift(day);
     // The middle of the day before, whatever the clock did.
     day = midnight(day - DAY / 2);

@@ -1,6 +1,8 @@
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { type ReactNode, useEffect } from 'react';
+import type { Disks } from '../contract/numbers.ts';
 import { duration, moment } from './format.ts';
+import { ContainerGraph, DiskGraph } from './graphs.tsx';
 import type { Doubt, Mark, ProblemView, Status, View } from './model.ts';
 import { Figure, Shape, Word } from './parts.tsx';
 import { Lasting } from './times.tsx';
@@ -75,7 +77,7 @@ function headline({ doubt, problems, unsettled, unknown, asOf }: View, now: Date
   };
 }
 
-export function Needs({ view, now }: { view: View; now: Date }) {
+export function Needs({ view, disks, now }: { view: View; disks: Disks | null; now: Date }) {
   const { mark, title, text } = headline(view, now);
   // What was open in an old answer is not what needs the owner now.
   const isLost = view.doubt !== null;
@@ -105,7 +107,9 @@ export function Needs({ view, now }: { view: View; now: Date }) {
       {view.problems.length > 0 && (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card">
           {view.problems.map((problem) => (
-            <ProblemRow key={problem.id} problem={problem} now={now} isLost={isLost} />
+            <ProblemRow key={problem.id} problem={problem} now={now} isLost={isLost}>
+              <GraphOf graph={problem.graph} view={view} disks={disks} now={now} />
+            </ProblemRow>
           ))}
         </ul>
       )}
@@ -139,10 +143,12 @@ function ProblemRow({
   problem,
   now,
   isLost,
+  children,
 }: {
   problem: ProblemView;
   now: Date;
   isLost: boolean;
+  children: ReactNode;
 }) {
   const { title, text, also, since, told, server } = problem;
   const status: Status = isLost ? { mark: 'unknown', word: problem.status.word } : problem.status;
@@ -177,6 +183,28 @@ function ProblemRow({
         </span>
         <span className="text-[0.8125rem]">{told}</span>
       </div>
+      <div className="col-start-2 mt-1 max-w-2xl empty:hidden">{children}</div>
     </li>
   );
+}
+
+/** Its memory says whether a container ran into its limit, and the disk how fast it fills up. */
+function GraphOf({
+  graph,
+  view,
+  disks,
+  now,
+}: {
+  graph: ProblemView['graph'];
+  view: View;
+  disks: Disks | null;
+  now: Date;
+}) {
+  if (!graph) return null;
+  const isOld = view.doubt !== null;
+  if (graph.of === 'container') {
+    return <ContainerGraph server={graph.server} name={graph.name} isOld={isOld} />;
+  }
+  const server = view.servers.find(({ name }) => name === graph.server);
+  return server ? <DiskGraph server={server} disks={disks} now={now} isOld={isOld} /> : null;
 }

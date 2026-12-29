@@ -46,8 +46,8 @@ The page asks its own server every 15 seconds, and that server asks
 browser. The server also asks once a minute without a visitor, and keeps the last answer in
 its memory. There is no database.
 
-From top to bottom: what needs the owner, the servers, the projects, the sites, and the jobs. The
-plan is in
+From top to bottom: what needs the owner, the moment that all graphs share, the servers, the
+projects with their memory, the sites with the backups, and the jobs. The plan is in
 [`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md) of the
 platform repo.
 
@@ -57,7 +57,19 @@ platform repo.
   is no last answer until pulse gives one.
 - **The top is only green** when nothing is open and pulse calls nothing late, failed or
   unknown. Pulse can wait a few minutes before it makes a problem of what is late.
-- **The sites** are all that pulse checks, each by its own address, with its outages of 90 days.
+- **The graphs** come from `GET /api/numbers?period=`, which puts four answers of pulse on the
+  same steps, `GET /api/numbers/now` and `GET /api/runs`. The server keeps the last of each,
+  and asks for those of a day every 10 minutes without a visitor. The page asks every minute, a week
+  or month every 10 minutes, and only while it is in view.
+- **When the numbers over time do not answer,** one line below the slider says so. Memory and disk
+  of now come from the state, and deploys, outages and nights from pulse itself, so they stay.
+- **A day, week or month** is in the address, as in `?period=week`. Without it, it is a day.
+- **The words at the graph of a disk** follow from what pulse found: rough without a problem, and
+  exact with one (`sayRoom` in `src/web/numbers.ts`).
+- **The memory of one container** is asked only while a problem with it is open. The server
+  refuses every other one.
+- **The sites** are all that pulse checks, each by its own address, with how fast it answers. The
+  row opens to its outages of 90 days.
   Low is fine, high is down, and a dot is a time that nobody saw. They are unknown when the
   last check is more than 3 minutes old. The first day of a site counts from its first check
   on, where the public status page wants half a day.
