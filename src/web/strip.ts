@@ -26,7 +26,7 @@ const hourInBrussels = new Intl.DateTimeFormat('en-GB', {
 });
 
 /** When this day began in Brussels. A day there can have 23 or 25 hours. */
-function midnight(at: number): number {
+export function midnight(at: number): number {
   const parts = hourInBrussels.formatToParts(at);
   const [hour = 0, minute = 0, second = 0] = parts
     .filter(({ type }) => type !== 'literal')

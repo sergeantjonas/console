@@ -1,8 +1,9 @@
 import { Disclosure } from '@vyoh/ui/disclosure';
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { duration, moment } from './format.ts';
 import type { Doubt, Mark, ProblemView, Status, View } from './model.ts';
 import { Figure, Shape, Word } from './parts.tsx';
+import { Lasting } from './times.tsx';
 
 const DOUBTS: Record<Doubt, { title: string; text?: string }> = {
   asking: { title: 'Asking again…' },
@@ -14,18 +15,27 @@ const DOUBTS: Record<Doubt, { title: string; text?: string }> = {
   stopped: { title: 'Pulse stopped looking', text: 'It answers, but works nothing out.' },
 };
 
-type Headline = { mark: Mark; title: string; text: string };
+type Headline = { mark: Mark; title: string; text: ReactNode };
 
 function headline({ doubt, problems, unsettled, unknown, asOf }: View, now: Date): Headline {
-  const age = asOf ? duration(now.getTime() - Date.parse(asOf)) : '';
+  const age = asOf && <Lasting since={asOf} />;
   if (doubt) {
     const { title, text = '' } = DOUBTS[doubt];
-    const rest = asOf
-      ? `Everything below is unknown. It is how things were ${age} ago, at ${moment(asOf, now)}.`
-      : 'Nothing is known.';
-    return { mark: 'unknown', title, text: `${text} ${rest}`.trim() };
+    const rest = asOf ? (
+      <>
+        Everything below is unknown. It is how things were {age} ago, at {moment(asOf, now)}.
+      </>
+    ) : (
+      'Nothing is known.'
+    );
+    const all = (
+      <>
+        {text} {rest}
+      </>
+    );
+    return { mark: 'unknown', title, text: all };
   }
-  const looked = `Pulse looked ${age} ago.`;
+  const looked = <>Pulse looked {age} ago.</>;
   const count = problems.length;
   if (count > 0) {
     const mark = problems.some(({ status }) => status.mark === 'broken') ? 'broken' : 'late';
@@ -38,17 +48,30 @@ function headline({ doubt, problems, unsettled, unknown, asOf }: View, now: Date
   if (unsettled.length > 0) {
     const names = unsettled.slice(0, 3).join(', ');
     const more = unsettled.length > 3 ? ` and ${unsettled.length - 3} more` : '';
-    const text = `Late or failed: ${names}${more}. Pulse waits before it calls that a problem. ${looked}`;
+    const text = (
+      <>
+        Late or failed: {names}
+        {more}. Pulse waits before it calls that a problem. {looked}
+      </>
+    );
     return { mark: 'late', title: 'Something may need you soon', text };
   }
   if (unknown > 0) {
     const title = 'Nothing needs you, as far as pulse knows';
-    return { mark: 'unknown', title, text: `${unknown} unknown. ${looked}` };
+    return {
+      mark: 'unknown',
+      title,
+      text: (
+        <>
+          {unknown} unknown. {looked}
+        </>
+      ),
+    };
   }
   return {
     mark: 'fine',
     title: 'Nothing needs you',
-    text: `Everything that reports is fine. ${looked}`,
+    text: <>Everything that reports is fine. {looked}</>,
   };
 }
 
@@ -147,10 +170,7 @@ function ProblemRow({
         <span>
           {!isLost && (
             <>
-              <Figure className="text-foreground">
-                {duration(now.getTime() - Date.parse(since))}
-              </Figure>
-              ,{' '}
+              <Lasting since={since} className="text-foreground" />,{' '}
             </>
           )}
           since <Figure>{moment(since, now)}</Figure>

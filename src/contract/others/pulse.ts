@@ -2,6 +2,38 @@
 // `pnpm platform contract take pulse` brings what pulse has now, so change neither.
 
 export interface Pulse {
+  "GET /api/facts": {
+    "200": {
+      /**
+       * Of the last 180 days, the newest first. Of what comes every minute only the changes are kept. Empty for a signal that pulse does not know.
+       */
+      facts: {
+        id: string;
+        /**
+         * When it happened by the clock of the sender, and never later than when pulse heard it.
+         */
+        time: string;
+        receivedAt: string;
+        outcome: "ok" | "failed" | "skipped";
+        text: string | null;
+        /**
+         * Everything else that the sender said, as it said it.
+         */
+        data: {
+          [k: string]: unknown;
+        };
+      }[];
+    };
+    querystring: {
+      source: string;
+      type: string;
+      subject: string;
+      /**
+       * How many at most, up to 100.
+       */
+      most?: number;
+    };
+  };
   "GET /api/sites": {
     "200": {
       /**

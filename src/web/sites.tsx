@@ -4,6 +4,7 @@ import { duration, moment } from './format.ts';
 import type { SiteGroup, SiteView } from './model.ts';
 import { Figure, Section, Shape, Word } from './parts.tsx';
 import type { Reach, Strip } from './strip.ts';
+import { Lasting } from './times.tsx';
 
 const HOUR = 3_600_000;
 const REACH = { day: 24 * HOUR, quarter: 90 * 24 * HOUR };
@@ -197,12 +198,18 @@ function Site({ site, reach, now }: { site: SiteView; reach: Reach; now: Date })
               <li key={from} className="col-span-2 grid grid-cols-subgrid">
                 <Figure>{moment(from, now)}</Figure>
                 <span>
-                  {until ? 'for ' : lastCheck ? 'until the last check, ' : 'until now, '}
-                  <Figure>
-                    {duration(
-                      Date.parse(until ?? lastCheck ?? now.toISOString()) - Date.parse(from),
-                    )}
-                  </Figure>
+                  {until || lastCheck ? (
+                    <>
+                      {until ? 'for ' : 'until the last check, '}
+                      <Figure>
+                        {duration(Date.parse(until ?? lastCheck ?? from) - Date.parse(from))}
+                      </Figure>
+                    </>
+                  ) : (
+                    <>
+                      until now, <Lasting since={from} />
+                    </>
+                  )}
                 </span>
               </li>
             ))}

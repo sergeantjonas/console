@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { checkLook } from '@vyoh/ui/test';
 import type { Answer } from '../src/contract/state.ts';
-import { DAYS } from './samples.ts';
+import { DAYS, historyOf } from './samples.ts';
 
 const project = (page: Page, name: string) =>
   page
@@ -15,6 +15,12 @@ const headline = (page: Page) => page.getByRole('heading', { level: 1 });
 async function answer(page: Page, day: Answer): Promise<void> {
   await page.unrouteAll();
   await page.route('**/api/state', (route) => route.fulfill({ json: day }));
+  await page.route('**/api/history?*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: historyOf(asked.get('type') ?? '', asked.get('subject') ?? ''),
+    });
+  });
 }
 
 async function open(page: Page, day: Answer): Promise<void> {
@@ -126,6 +132,80 @@ test('adds up the memory of a project, with the right units', async ({ page, isM
   if (!isMobile) await expect(hello.getByText('of 512 MB')).toBeVisible();
 });
 
+const job = (page: Page, title: string) =>
+  page
+    .getByRole('region', { name: 'Jobs' })
+    .getByRole('listitem')
+    .filter({ has: page.locator('summary', { hasText: title }) });
+
+test('shows each job, and its history once someone opens it', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/history')) asked.push(request.url());
+  });
+  await open(page, DAYS.jobs);
+  await expect(
+    page.getByText(
+      'Late or failed: The backups of vyoh, the backups of vyoh-argus, the look for a restart of vyoh',
+      {
+        exact: false,
+      },
+    ),
+  ).toBeVisible();
+  await expect(job(page, 'Backups of vyoh Failed')).toContainText('2 databases, 1.9 MB');
+  await expect(job(page, 'Backups of vyoh-argus')).toContainText('Late');
+  await expect(job(page, 'Restart of vyoh')).toContainText('Waits for too long');
+  await expect(job(page, 'weekly-recap')).toContainText('Skipped: it does not run on Monday');
+  expect(asked).toEqual([]);
+
+  const backups = job(page, 'Backups of vyoh Failed');
+  await backups.locator('summary').click();
+  await expect(backups.getByText('hello: not sent to Backblaze', { exact: false })).toBeVisible();
+  const nights = backups.getByRole('list', { name: 'The last seven nights' });
+  await expect(nights.getByRole('listitem')).toHaveText([
+    /Tue.*not known/,
+    /Wed.*12 kB|Wed.*11\.6 kB/,
+    /Thu.*11\.7 kB/,
+    /Fri.*none came/,
+    /Sat.*1\.8 MB/,
+    /Sun.*1\.8 MB/,
+    /Mon.*failed/,
+  ]);
+  await expect(backups.getByRole('row', { name: /hello/ })).toContainText('not everywhere');
+  expect(asked).toHaveLength(1);
+});
+
+test('shows the deploys and the backups of a project', async ({ page }) => {
+  await open(page, DAYS.jobs);
+  const hello = project(page, 'hello');
+  await hello.locator('summary').click();
+
+  const rows = hello.getByRole('table', { name: 'Last deploys of hello' }).getByRole('row');
+  // With the heading, and without the time that its site came back.
+  await expect(rows).toHaveCount(11);
+  await expect(rows.filter({ hasText: 'failed' })).toContainText('it did not answer /health');
+  await expect(hello.getByText('back', { exact: true })).toHaveCount(0);
+  // The night was made and tested, and is not in every place.
+  await expect(hello.getByRole('list', { name: 'The last seven nights of hello' })).toContainText(
+    'failed',
+  );
+});
+
+test('says that a history did not come, and asks again', async ({ page }) => {
+  await open(page, DAYS.jobs);
+  await page.route('**/api/history?*', (route) => route.fulfill({ status: 503, json: {} }));
+  const bot = job(page, 'Update bot');
+  await bot.locator('summary').click();
+  await expect(bot.getByText('Its history did not come.')).toBeVisible();
+
+  await page.unroute('**/api/history?*');
+  await page.route('**/api/history?*', (route) =>
+    route.fulfill({ json: historyOf('gg.vyoh.update-bot', 'vyoh-updates') }),
+  );
+  await bot.getByRole('button', { name: 'Try again' }).click();
+  await expect(bot.getByRole('link', { name: 'its run' }).first()).toBeVisible();
+});
+
 test('says on a good day that nothing needs the owner', async ({ page }) => {
   await open(page, DAYS.good);
 
@@ -228,6 +308,15 @@ test('does not wait for ever in a hidden tab, where the clock is slow', async ({
   await expect(headline(page)).toHaveText('Asking again…');
   await page.clock.fastForward('01:00');
   await expect(page).toHaveTitle('The console does not answer · console');
+});
+
+test('lets every age go on between two answers', async ({ page }) => {
+  await page.clock.install();
+  await open(page, DAYS.good);
+  await expect(page.getByText('Pulse looked 8 s ago.')).toBeVisible();
+  await page.route('**/api/state', () => {});
+  await page.clock.runFor(10_000);
+  await expect(page.getByText(/Pulse looked 1[89] s ago\./)).toBeVisible();
 });
 
 test('goes by the clock of the server when that of the visitor is wrong', async ({ page }) => {

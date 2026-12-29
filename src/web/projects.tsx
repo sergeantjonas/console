@@ -1,17 +1,32 @@
 import { Bar } from '@vyoh/ui/bars';
 import { Disclosure } from '@vyoh/ui/disclosure';
-import { bytes, duration, moment } from './format.ts';
+import { useState } from 'react';
+import type { Sites } from '../contract/sites.ts';
+import { bytes, moment } from './format.ts';
+import { Deploys, Nights, Titled } from './history.tsx';
 import type { ContainerView, ProjectView } from './model.ts';
 import { Containers, Figure, Shape, Word } from './parts.tsx';
+import { Lasting } from './times.tsx';
 
 const short = (commit: string) => commit.slice(0, 7);
 
-export function Project({ project, now }: { project: ProjectView; now: Date }) {
+export function Project({
+  project,
+  gaps,
+  now,
+}: {
+  project: ProjectView;
+  gaps: Sites['gaps'];
+  now: Date;
+}) {
+  // The history is asked only for who opens the row.
+  const [isOpen, setOpen] = useState(false);
   const { name, address, server, status, live, wanted, heldSince, containers, site } = project;
   const isOld = status.mark === 'unknown';
   return (
     <li>
       <Disclosure
+        onToggle={(event) => setOpen(event.currentTarget.open)}
         className="[&>div]:pr-3.5 [&>div]:pl-[2.25rem] [&>summary]:px-3.5 [&>summary]:py-2 sm:[&>div]:pr-4 sm:[&>div]:pl-[2.5rem] sm:[&>summary]:px-4"
         summary={
           <span className="grid min-w-0 flex-1 grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 gap-y-0.5 md:grid-cols-[0.75rem_minmax(0,1.5fr)_minmax(0,1.25fr)_minmax(0,1.2fr)_9rem]">
@@ -20,7 +35,7 @@ export function Project({ project, now }: { project: ProjectView; now: Date }) {
               <span className="font-medium">{name}</span> <Word status={status} />
             </span>
             <span className="col-start-2 text-muted-foreground md:col-start-auto">
-              <SiteState site={site} now={now} />, on {server}
+              <SiteState site={site} />, on {server}
             </span>
             <span className="col-start-2 md:col-start-auto">
               {live ? (
@@ -29,7 +44,7 @@ export function Project({ project, now }: { project: ProjectView; now: Date }) {
                   {live.since && (
                     <span className="text-muted-foreground">
                       {' '}
-                      live for <Figure>{duration(now.getTime() - Date.parse(live.since))}</Figure>
+                      live for <Lasting since={live.since} />
                     </span>
                   )}
                 </span>
@@ -52,34 +67,45 @@ export function Project({ project, now }: { project: ProjectView; now: Date }) {
           </span>
         }
       >
-        <div className="flex max-w-xl flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <h3 className="text-muted-foreground">
-              Containers of {name} on {server}
-            </h3>
-            <Containers containers={containers} isOld={isOld} />
-          </div>
-          {heldSince && (
-            <p className="text-muted-foreground">
-              Held since {moment(heldSince, now)}, by going back by hand. New merges wait.
-            </p>
+        <div className="grid items-start gap-x-10 gap-y-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          {project.deploys ? (
+            <Titled title={`Last deploys of ${name}`}>
+              {isOpen && <Deploys name={project.deploys} now={now} />}
+            </Titled>
+          ) : (
+            <p className="text-muted-foreground">Pulse has heard of no deploy.</p>
           )}
-          <p>
-            {address && (
-              <a
-                className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
-                href={`https://${address}`}
-              >
-                Open {address}
-              </a>
+          <div className="flex min-w-0 flex-col gap-5">
+            <Titled title={`Containers of ${name} on ${server}`}>
+              <Containers containers={containers} isOld={isOld} />
+            </Titled>
+            {project.nights && (
+              <Titled title={`Backups of ${name}`}>
+                {isOpen && <Nights {...project.nights} database={name} gaps={gaps} now={now} />}
+              </Titled>
             )}
-            {live && (
-              <span className="text-muted-foreground">
-                {' '}
-                <Figure>{short(live.commit)}</Figure> is live
-              </span>
+            {heldSince && (
+              <p className="text-muted-foreground">
+                Held since {moment(heldSince, now)}, by going back by hand. New merges wait.
+              </p>
             )}
-          </p>
+            <p>
+              {address && (
+                <a
+                  className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
+                  href={`https://${address}`}
+                >
+                  Open {address}
+                </a>
+              )}
+              {live && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  <Figure>{short(live.commit)}</Figure> is live
+                </span>
+              )}
+            </p>
+          </div>
         </div>
       </Disclosure>
     </li>
@@ -124,14 +150,13 @@ function Memory({ containers, isOld }: { containers: ContainerView[]; isOld: boo
   );
 }
 
-function SiteState({ site, now }: { site: ProjectView['site']; now: Date }) {
+function SiteState({ site }: { site: ProjectView['site'] }) {
   if (site === null) return 'site not checked';
   if (site === 'unknown' || site.status.mark === 'unknown') return 'site unknown';
   if (site.status.mark === 'fine') return 'site answers';
   return (
     <>
-      <Word status={{ mark: 'broken', word: 'site down' }} /> for{' '}
-      <Figure>{duration(now.getTime() - Date.parse(site.since))}</Figure>
+      <Word status={{ mark: 'broken', word: 'site down' }} /> for <Lasting since={site.since} />
     </>
   );
 }
