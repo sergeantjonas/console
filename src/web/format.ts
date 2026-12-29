@@ -18,6 +18,17 @@ export function bytes(value: number): [string, string] {
   return [String(Math.round(value / MB)), 'MB'];
 }
 
+/** Such as "4.2%". */
+export const percent = (share: number) =>
+  `${share < 0.0995 ? (share * 100).toFixed(1) : Math.round(share * 100)}%`;
+
+/** Bytes in a second, with the unit that fits the largest of what stands together. */
+export function rate(value: number, largest = value): [string, string] {
+  const [unit, name] = largest >= MB ? [MB, 'MB/s'] : [1024, 'kB/s'];
+  const much = value / unit;
+  return [much < 9.95 ? much.toFixed(1) : String(Math.round(much)), name];
+}
+
 const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Brussels',
   hour: '2-digit',
@@ -28,6 +39,11 @@ const day = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
 });
+
+/** Such as "28 Dec". */
+export const dayName = (date: Date) => day.format(date);
+/** Such as "03:10". */
+export const timeOf = (date: Date) => clock.format(date);
 
 export function moment(iso: string, now: Date): string {
   const date = new Date(iso);

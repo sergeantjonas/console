@@ -2,7 +2,7 @@ import { en, size } from '@vyoh/server/dates';
 import type { BarOfRow } from '@vyoh/ui/bars';
 import type { Fact } from '../contract/history.ts';
 import type { Sites } from '../contract/sites.ts';
-import { dayOf, weekday } from './format.ts';
+import { dayName, dayOf, weekday } from './format.ts';
 import { midnight } from './strip.ts';
 
 type Rec = Record<string, unknown>;
@@ -52,11 +52,12 @@ type Asked = {
   isLate: boolean;
   /** Only this one. Left out, all of them together. */
   database?: string;
+  /** How many. Seven when it is left out. */
+  nights?: number;
 };
 
 const DAY = 86_400_000;
 const HOUR = DAY / 24;
-const NIGHTS = 7;
 /**
  * After a shorter one, the senders bring what they could not send. A longer one can be a
  * restore of pulse, and that loses what came in since its dump.
@@ -74,17 +75,22 @@ function isTimeFor(facts: Fact[], sinceMidnight: number): boolean {
   return sinceMidnight > Math.min(DAY, ...hours) + PATIENCE;
 }
 
-/** The last seven nights as bars. A night is a day in Brussels, and its last round counts. */
-export function nightsOf(facts: Fact[], { now, gaps, isLate, database }: Asked): BarOfRow[] {
+/** The last nights as bars. A night is a day in Brussels, and its last round counts. */
+export function nightsOf(
+  facts: Fact[],
+  { now, gaps, isLate, database, nights = 7 }: Asked,
+): BarOfRow[] {
+  // A name of a weekday says which one only within a week.
+  const nameOf = nights > 7 ? dayName : weekday;
   const on = (day: number) => facts.find(({ time }) => dayOf(time) === dayOf(new Date(day)));
   let day = midnight(now.getTime());
   // The one of today can still come. When pulse calls it late, that can be the one of yesterday.
   if (!on(day) && !(isLate && isTimeFor(facts, now.getTime() - day))) day = midnight(day - DAY / 2);
   const bars: BarOfRow[] = [];
   let next = day + 1.5 * DAY;
-  while (bars.length < NIGHTS) {
+  while (bars.length < nights) {
     const until = midnight(next);
-    bars.unshift({ label: weekday(new Date(day)), ...barOf(on(day), day, until) });
+    bars.unshift({ label: nameOf(new Date(day)), ...barOf(on(day), day, until) });
     next = day + DAY / 2;
     day = midnight(day - DAY / 2);
   }

@@ -145,6 +145,19 @@ const reportOf = (
     },
   );
 
+/** How pulse judges the disk of a server, with the first report of each day. */
+const diskOf = (server: string, data: Record<string, unknown>, text?: string): Signal => ({
+  ...signal('vyoh-argus', 'disk', server, ago(16 * H), data, text ? { text } : {}),
+  source: 'pulse',
+  server,
+});
+const ofVyoh = { used: 131.7 * GB, size: 503.1 * GB, limit: 503.1 * GB, perDay: 0.4 * GB };
+const ofArgus = { used: 11 * GB, size: 74.8 * GB, limit: 54.8 * GB, perDay: 0.16 * GB };
+const disks = [
+  diskOf('vyoh', { ...ofVyoh, fullOn: ago(-930 * D) }),
+  diskOf('vyoh-argus', { ...ofArgus, fullOn: ago(-270 * D) }),
+];
+
 const deploy = (server: string, name: string, version: Version, at: string, text?: string) =>
   signal(
     server,
@@ -208,6 +221,7 @@ export const goodDay: State = {
     deploy('vyoh-argus', 'argus-trial', V.trial, ago(3 * H)),
     deploy('vyoh-argus', 'console', V.console, ago(26 * M)),
     deploy('vyoh-argus', 'pulse', V.pulse, ago(2 * H)),
+    ...disks,
   ],
 };
 
@@ -312,6 +326,7 @@ export const badDay: State = {
     deploy('vyoh-argus', 'pulse', V.pulse, ago(26 * H)),
     signal('vyoh-argus', 'container', 'pulse/app', ago(2 * D + 5 * H - 2 * M)),
     looked('artifacts.vyoh.gg', { text: 'it answered 502', project: 'artifacts' }),
+    ...disks,
   ],
 };
 
@@ -671,6 +686,40 @@ const unsettled: State = {
   ),
 };
 
+/** The disk of argus grows by 4.4 GB a day. */
+const fillsUp: State = {
+  ...goodDay,
+  problems: [
+    {
+      id: 'd1',
+      kind: 'disk-fills-up',
+      subject: 'vyoh-argus',
+      server: 'vyoh-argus',
+      since: ago(16 * H),
+      openedAt: ago(16 * H),
+      parts: [{ source: 'pulse', type: 'gg.vyoh.disk', subject: 'vyoh-argus' }],
+      message: 'sent',
+    },
+  ],
+  signals: goodDay.signals.map((one) =>
+    one.type === 'gg.vyoh.disk' && one.subject === 'vyoh-argus'
+      ? diskOf(
+          'vyoh-argus',
+          { ...ofArgus, used: 28.6 * GB, perDay: 4.4 * GB, fullOn: ago(-6 * D) },
+          'It grew 13 GB in 3 days, and 26 GB is left. At that pace it refuses copies of backups in about 6 days.',
+        )
+      : one.type === 'gg.vyoh.server' && one.subject === 'vyoh-argus' && one.fact
+        ? {
+            ...one,
+            fact: {
+              ...one.fact,
+              data: { ...one.fact.data, disk: { free: 46.2 * GB, total: 74.8 * GB } },
+            },
+          }
+        : one,
+  ),
+};
+
 const isDown = { down: { 'artifacts.vyoh.gg': 3 } };
 const away = { trouble: 'no-answer', answeredAt: ago(14 * M) } as const;
 
@@ -687,6 +736,7 @@ export const DAYS = {
   sitesOld: answer(goodDay, {}, earlier(sitesOf(isDown), 4 * M)),
   jobs: answer(jobsDay),
   jobsAway: answer(earlier(jobsDay, 14 * M), away, earlier(sitesOf(), 14 * M)),
+  fillsUp: answer(fillsUp),
   notHeard: answer(notHeard),
   unsettled: answer(unsettled),
   away: answer(earlier(badDay, 14 * M), away, earlier(sitesOf(isDown), 14 * M)),

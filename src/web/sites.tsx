@@ -1,13 +1,20 @@
 import { Disclosure } from '@vyoh/ui/disclosure';
-import { memo, useState } from 'react';
+import { Lines } from '@vyoh/ui/lines';
+import { memo, type ReactNode, useMemo } from 'react';
+import type { Graphs, Latest } from '../contract/numbers.ts';
 import { duration, moment } from './format.ts';
+import { At } from './graphs.tsx';
 import type { SiteGroup, SiteView } from './model.ts';
-import { Figure, Section, Shape, Word } from './parts.tsx';
-import type { Reach, Strip } from './strip.ts';
+import { firstOf, highestOf, lastOf, NOTHING, PERIODS, placeOf, type Timeline } from './numbers.ts';
+import { Figure, OutLink, Shape, Word } from './parts.tsx';
+import type { Strip } from './strip.ts';
 import { Lasting } from './times.tsx';
 
 const HOUR = 3_600_000;
-const REACH = { day: 24 * HOUR, quarter: 90 * 24 * HOUR };
+const QUARTER = 90 * 24 * HOUR;
+/** Most sites answer within it. One that does not gets its own highest. */
+const MOST_MS = 400;
+const inMs = (value: number) => `${Math.round(value)} ms`;
 const HEIGHT = 16;
 /** A shape beside each colour: low for fine, high for down, a dot for unknown. */
 const HIGH = { up: 7, down: 16, none: 2 };
@@ -15,20 +22,14 @@ const HIGH = { up: 7, down: 16, none: 2 };
 const WIDE = { up: 3, down: 4, none: 3 };
 const FILL = { up: 'fill-success/60', down: 'fill-destructive', none: 'fill-input' };
 
-/** Drawn again only with a new answer, and not each time that an age changes. */
-const StripOf = memo(function StripOf({
-  strip,
-  className = '',
-}: {
-  strip: Strip;
-  className?: string;
-}) {
+/** Its 90 days, each as a bar. Drawn again only with a new answer. */
+const StripOf = memo(function StripOf({ strip }: { strip: Strip }) {
   return (
     <svg
       aria-hidden="true"
       viewBox={`0 0 ${strip.bars.length * 4} ${HEIGHT}`}
       preserveAspectRatio="none"
-      className={`block h-4 w-full ${className}`}
+      className="block h-4 w-full"
     >
       {(['none', 'up', 'down'] as const).map((kind) => (
         <path
@@ -59,61 +60,49 @@ const percent = (share: number | null) =>
 
 const times = (count: number) => (count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`);
 
-export function Sites({ groups, now }: { groups: SiteGroup[] | null; now: Date }) {
-  const [reach, setReach] = useState<Reach>('quarter');
-  if (!groups || groups.length === 0) {
-    return (
-      <Section title="Sites">
-        <p className="text-muted-foreground">
-          {groups ? 'Pulse checks no site yet.' : 'Not known: there is no answer about them.'}
-        </p>
-      </Section>
-    );
-  }
-  // The first has the most of our own, and the others together as many.
-  const columns = [groups.slice(0, 1), groups.slice(1)];
+type OfGraphs = {
+  graphs: Graphs | null;
+  latest: Latest | null;
+  time: Timeline;
+  now: Date;
+};
+
+export function Sites({
+  groups,
+  backups,
+  ...rest
+}: OfGraphs & { groups: SiteGroup[] | null; backups: ReactNode }) {
+  // The media are as many as our own sites and the services together, but for the backups.
+  const columns = groups ? [groups.slice(0, 2), groups.slice(2)] : [[], []];
   return (
-    <Section
-      title="Sites"
-      side={
-        <fieldset className="ui-mode-switch" aria-label="How far back">
-          {(['quarter', 'day'] as const).map((value) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="reach"
-                checked={value === reach}
-                onChange={() => setReach(value)}
-              />
-              <span>{value === 'quarter' ? '90 days' : '24 hours'}</span>
-            </label>
+    <div className="grid items-start gap-3 md:grid-cols-2">
+      {columns.map((some, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: two columns, always.
+        <div key={at} className="flex min-w-0 flex-col gap-3">
+          {some.map((group) => (
+            <Group key={group.id} group={group} {...rest} />
           ))}
-        </fieldset>
-      }
-    >
-      <div className="grid items-start gap-3 md:grid-cols-2">
-        {columns.map((some, at) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: two columns, always.
-          <div key={at} className="flex min-w-0 flex-col gap-3">
-            {some.map((group) => (
-              <Group key={group.id} group={group} reach={reach} now={now} />
-            ))}
-          </div>
-        ))}
-      </div>
-    </Section>
+          {at === 0 && (!groups || groups.length === 0) && (
+            <p className="text-muted-foreground">
+              {groups
+                ? 'Pulse checks no site yet.'
+                : 'The sites are not known: there is no answer about them.'}
+            </p>
+          )}
+          {at === 1 && backups}
+        </div>
+      ))}
+    </div>
   );
 }
 
 function Group({
   group: { name, sites },
-  reach,
+  graphs,
+  latest,
+  time,
   now,
-}: {
-  group: SiteGroup;
-  reach: Reach;
-  now: Date;
-}) {
+}: OfGraphs & { group: SiteGroup }) {
   const fine = sites.filter(({ status }) => status.mark === 'fine').length;
   const isKnown = sites.some(({ status }) => status.mark !== 'unknown');
   const count = fine === sites.length ? `all ${fine} fine` : `${fine} of ${sites.length} fine`;
@@ -128,7 +117,15 @@ function Group({
       <ul className="divide-y divide-border">
         {sites.map((site) => (
           <li key={site.address}>
-            <Site site={site} reach={reach} now={now} />
+            <Site
+              site={site}
+              numbers={graphs?.sites.find(({ address }) => address === site.address)}
+              answerMs={
+                latest?.sites.find(({ address }) => address === site.address)?.answerMs ?? null
+              }
+              time={time}
+              now={now}
+            />
           </li>
         ))}
       </ul>
@@ -136,51 +133,110 @@ function Group({
   );
 }
 
-function Site({ site, reach, now }: { site: SiteView; reach: Reach; now: Date }) {
-  const { address, status, since, lastCheck, reason, certificateUntil, outages, watchedFrom } =
-    site;
-  const strip = site.strips[reach];
+/** What the graph of a site gets, made again only for other numbers and outages. */
+function useDrawn(
+  address: string,
+  outages: SiteView['outages'],
+  numbers: Graphs['sites'][number] | undefined,
+  time: Timeline,
+) {
+  return useMemo(() => {
+    const values = numbers?.answerMs ?? NOTHING[time.period];
+    const [last, top] = [lastOf(values), highestOf(values)];
+    const spans = outages
+      .filter(({ until }) => !until || Date.parse(until) > time.from)
+      .map(({ from, until }) => ({
+        from: placeOf(time, from),
+        until: until ? placeOf(time, until) : time.count + 1,
+        text: until
+          ? `Down for ${duration(Date.parse(until) - Date.parse(from))}, ${moment(from, new Date(0))}`
+          : `Down since ${moment(from, new Date(0))}`,
+      }));
+    const text =
+      last === null || top === null ? 'no numbers' : `${inMs(last)}, highest ${inMs(top)}`;
+    const fell = spans.length === 0 ? 'never down' : `down ${times(spans.length)}`;
+    return {
+      label: `Answer time of ${address}, ${PERIODS[time.period].words}: ${text}, ${fell}`,
+      lines: [{ values }] as const,
+      max: Math.max(MOST_MS, top ?? 0),
+      first: firstOf(time, numbers?.since),
+      after: 1,
+      spans,
+    };
+  }, [address, outages, numbers, time]);
+}
+
+function Site({
+  site,
+  numbers,
+  answerMs,
+  time,
+  now,
+}: {
+  site: SiteView;
+  numbers: Graphs['sites'][number] | undefined;
+  answerMs: number | null;
+  time: Timeline;
+  now: Date;
+}) {
+  const {
+    address,
+    status,
+    since,
+    lastCheck,
+    reason,
+    certificateUntil,
+    outages,
+    watchedFrom,
+    strip,
+  } = site;
+  const drawn = useDrawn(address, outages, numbers, time);
   // One that is newer than what the strip shows says so.
-  const isYoung = Date.parse(watchedFrom) > now.getTime() - REACH[reach] + HOUR;
-  const span = isYoung
-    ? `since ${moment(watchedFrom, now)}`
-    : reach === 'day'
-      ? 'in 24 hours'
-      : 'in 90 days';
+  const isYoung = Date.parse(watchedFrom) > now.getTime() - QUARTER + HOUR;
+  const span = isYoung ? `since ${moment(watchedFrom, now)}` : 'in 90 days';
   const said = strip.times === 0 ? `never down ${span}` : `down ${times(strip.times)} ${span}`;
+  const isOld = status.mark === 'unknown';
   return (
     <Disclosure
       className="[&>div]:pr-3.5 [&>div]:pl-[2.25rem] [&>summary]:px-3.5 sm:[&>div]:pr-4 sm:[&>div]:pl-[2.5rem] sm:[&>summary]:px-4"
       summary={
-        <span className="grid min-w-0 flex-1 grid-cols-[0.625rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 sm:grid-cols-[0.625rem_minmax(0,11.5rem)_minmax(0,1fr)_3.5rem]">
+        <span className="grid min-w-0 flex-1 grid-cols-[0.625rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 sm:grid-cols-[0.625rem_minmax(0,1fr)_minmax(0,1fr)_4rem]">
           <Shape mark={status.mark} className="size-2.5" />
           <span className="truncate">
             {address.replace(/\.vyoh\.gg$/, '')}
             {address.endsWith('.vyoh.gg') && (
               <span className="text-muted-foreground">.vyoh.gg</span>
-            )}
-            {status.mark !== 'fine' && (
-              <>
-                {' '}
-                <Word status={status} />
-              </>
+            )}{' '}
+            {status.mark === 'fine' ? (
+              <span className="sr-only">Fine</span>
+            ) : (
+              <Word status={status} />
             )}
           </span>
-          <StripOf
-            strip={strip}
-            className="col-span-2 col-start-2 row-start-2 sm:col-span-1 sm:col-start-3 sm:row-start-1"
+          <Lines
+            {...drawn}
+            className={`h-6 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 ${isOld ? 'opacity-50' : ''}`}
           />
-          <Figure className="text-right text-muted-foreground sm:col-start-4">
-            {percent(strip.share)}
+          <Figure
+            className={`text-right whitespace-nowrap max-sm:col-start-3 max-sm:row-start-1 ${isOld ? 'text-muted-foreground' : ''}`}
+          >
+            <At
+              values={drawn.lines[0].values}
+              now={status.mark === 'broken' ? null : answerMs}
+              say={inMs}
+            />
           </Figure>
-          <span className="sr-only">
-            {status.mark === 'fine' && 'Fine, '}
-            {said}
-          </span>
         </span>
       }
     >
       <div className="flex flex-col gap-2 text-muted-foreground">
+        <div>
+          <StripOf strip={strip} />
+          <p className="mt-1 flex justify-between gap-x-4 text-xs">
+            <span>{said}</span>
+            <Figure>{percent(strip.share)}</Figure>
+          </p>
+        </div>
         <p>
           <span className="text-foreground">
             {lastCheck
@@ -194,37 +250,37 @@ function Site({ site, reach, now }: { site: SiteView; reach: Reach; now: Date })
         </p>
         {outages.length > 0 ? (
           <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5">
-            {outages.slice(0, 5).map(({ from, until }) => (
-              <li key={from} className="col-span-2 grid grid-cols-subgrid">
-                <Figure>{moment(from, now)}</Figure>
-                <span>
-                  {until || lastCheck ? (
-                    <>
-                      {until ? 'for ' : 'until the last check, '}
-                      <Figure>
-                        {duration(Date.parse(until ?? lastCheck ?? from) - Date.parse(from))}
-                      </Figure>
-                    </>
-                  ) : (
-                    <>
-                      until now, <Lasting since={from} />
-                    </>
-                  )}
-                </span>
-              </li>
-            ))}
+            {outages
+              .slice(-5)
+              .toReversed()
+              .map(({ from, until }) => (
+                <li key={from} className="col-span-2 grid grid-cols-subgrid">
+                  <Figure>{moment(from, now)}</Figure>
+                  <span>
+                    {until || lastCheck ? (
+                      <>
+                        {until ? 'for ' : 'until the last check, '}
+                        <Figure>
+                          {duration(Date.parse(until ?? lastCheck ?? from) - Date.parse(from))}
+                        </Figure>
+                      </>
+                    ) : (
+                      <>
+                        until now, <Lasting since={from} />
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
             {outages.length > 5 && <li className="col-span-2">and {outages.length - 5} more</li>}
           </ul>
         ) : (
           <p>Pulse has seen no outage since {moment(watchedFrom, now)}.</p>
         )}
         <p className="flex flex-wrap gap-x-4">
-          <a
-            className="text-foreground underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
-            href={`https://${address}`}
-          >
-            Open {address}
-          </a>
+          <span className="text-foreground">
+            <OutLink href={`https://${address}`}>Open {address}</OutLink>
+          </span>
           {certificateUntil && (
             <span className="pointer-coarse:py-3">
               Certificate until {moment(certificateUntil, now)}

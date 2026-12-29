@@ -13,7 +13,7 @@ const span = (from: number, until: number | null) => ({
 test('has a bar for each day in Brussels, also when the clock changes', () => {
   // The last one is after each change of the clock.
   for (const at of ['2026-03-29T10:00:00Z', '2026-04-20T23:30:00Z', '2026-10-25T23:30:00Z']) {
-    const edges = edgesOf('quarter', Date.parse(at));
+    const edges = edgesOf(Date.parse(at));
     expect(edges).toHaveLength(91);
     const clocks = edges
       .slice(0, -1)
@@ -26,7 +26,7 @@ test('has a bar for each day in Brussels, also when the clock changes', () => {
 test('never calls fine what nobody saw', () => {
   const site = { watchedFrom: iso(now - 10 * D), outages: [span(now - 5 * D, now - 5 * D + H)] };
   const gaps = [span(now - 3 * D - 20 * H, now - 2 * D)];
-  const strip = stripOf(site, gaps, edgesOf('quarter', now), now - 26 * H);
+  const strip = stripOf(site, gaps, edgesOf(now), now - 26 * H);
 
   expect(strip.bars.slice(0, 79)).toEqual(Array(79).fill('none'));
   // The two days in the gap, and today, because the last check was yesterday.
@@ -37,13 +37,13 @@ test('never calls fine what nobody saw', () => {
 
 test('counts an outage that lasts until the last check', () => {
   const site = { watchedFrom: iso(now - 90 * D), outages: [span(now - 3 * H, null)] };
-  const strip = stripOf(site, [], edgesOf('day', now), now - H);
+  const strip = stripOf(site, [], edgesOf(now), now - H);
 
   expect(strip.downMs).toBe(2 * H);
-  expect(strip.bars.slice(-13)).toEqual(['up', ...Array(8).fill('down'), ...Array(4).fill('none')]);
+  expect(strip.bars.slice(-2)).toEqual(['up', 'down']);
 });
 
 test('has no share when nothing was seen', () => {
   const site = { watchedFrom: iso(now), outages: [] };
-  expect(stripOf(site, [], edgesOf('day', now), now)).toMatchObject({ share: null, times: 0 });
+  expect(stripOf(site, [], edgesOf(now), now)).toMatchObject({ share: null, times: 0 });
 });

@@ -54,6 +54,15 @@ export const Figure = ({
   </span>
 );
 
+export const OutLink = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a
+    className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
+    href={href}
+  >
+    {children}
+  </a>
+);
+
 export const Section = ({
   title,
   side,

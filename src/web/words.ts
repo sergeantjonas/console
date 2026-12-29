@@ -11,6 +11,8 @@ export const SITE = 'gg.vyoh.site';
 export const CERTIFICATE = 'gg.vyoh.certificate';
 export const BACKUPS = 'gg.vyoh.backups';
 export const RESTART = 'gg.vyoh.restart';
+export const DISK = 'gg.vyoh.disk';
+export const COLLECTOR = 'gg.vyoh.collector';
 const RESTORE = 'gg.vyoh.restore';
 const COPIES = 'gg.vyoh.copies';
 const DRILL = 'gg.vyoh.drill';
@@ -68,6 +70,8 @@ export function wordsOf(
       return say('broken', 'Pulse', 'is cut off', 'It reaches nothing outside its server.');
     case 'checks-late':
       return say('late', 'Pulse', 'does not check the sites');
+    case 'disk-fills-up':
+      return say('late', `The disk of ${name}`, 'fills up');
     case 'database-without-backup':
       return say('broken', `The database ${name}`, 'has no backup');
     case 'pulse-was-away':
@@ -109,6 +113,8 @@ function wordsOfFailed(
       return say('broken', 'The update bot', 'failed');
     case WAY_OUT:
       return say('broken', first.source, `cannot reach ${name}`);
+    case COLLECTOR:
+      return say('broken', `The collector of ${name}`, 'sends no numbers');
     case REPORT:
       return isClockWrong
         ? say('broken', `Server ${name}`, 'has a wrong clock')
@@ -128,6 +134,8 @@ const NAMES: Record<string, (subject: string, source: string) => string> = {
   [COPIES]: (server) => `The copies on ${server}`,
   [DRILL]: (place) => `The test of the copies at ${place}`,
   [SYSTEM_UPDATES]: (server) => `The system updates of ${server}`,
+  [DISK]: (server) => `The disk of ${server}`,
+  [COLLECTOR]: (server) => `The collector of ${server}`,
   [RESTART]: (server) => `The look for a restart of ${server}`,
   [UPDATE_BOT]: () => 'The update bot',
   [WAY_OUT]: (way, source) => `The way of ${source} to ${way}`,

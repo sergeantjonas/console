@@ -101,15 +101,21 @@ export const Deploys = ({ name, now }: { name: SignalName; now: Date }) => (
   </Past>
 );
 
-type OfNights = { gaps: Sites['gaps']; isLate: boolean; database?: string; now: Date };
+type OfNights = {
+  gaps: Sites['gaps'];
+  isLate: boolean;
+  database?: string;
+  nights?: number;
+  now: Date;
+};
 
 export const Nights = ({ name, ...asked }: OfNights & { name: SignalName }) => (
   <Past name={name}>{(facts) => <NightBars facts={facts} {...asked} />}</Past>
 );
 
-const NightBars = ({ facts, ...asked }: OfNights & { facts: Fact[] }) => (
+export const NightBars = ({ facts, ...asked }: OfNights & { facts: Fact[] }) => (
   <Bars
-    label={`The last seven nights${asked.database ? ` of ${asked.database}` : ''}`}
+    label={`The last ${asked.nights ?? 'seven'} nights${asked.database ? ` of ${asked.database}` : ''}`}
     className="max-w-md"
     bars={nightsOf(facts, asked)}
   />

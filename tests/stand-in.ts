@@ -10,6 +10,8 @@ export async function startPulse(key: string) {
     /** What `/api/facts` answers, and what it was asked. null is a 500. */
     facts: null as unknown,
     askedFor: [] as string[],
+    /** What each address of the numbers and the runs answers. One that is missing is a 503. */
+    numbers: {} as Record<string, unknown>,
     answer: (response: ServerResponse): void => void response.end(),
     json: (body: unknown) => {
       pulse.answer = (response) => {
@@ -35,6 +37,13 @@ export async function startPulse(key: string) {
       pulse.askedFor.push(request.url);
       response.writeHead(pulse.facts ? 200 : 500, { 'content-type': 'application/json' });
       response.end(JSON.stringify(pulse.facts));
+      return;
+    }
+    if (/^\/api\/(numbers|runs)/.test(request.url ?? '') && isKnown) {
+      pulse.askedFor.push(request.url ?? '');
+      const answer = pulse.numbers[request.url ?? ''];
+      response.writeHead(answer ? 200 : 503, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(answer ?? {}));
       return;
     }
     if (request.url === '/api/state') pulse.asked += 1;
