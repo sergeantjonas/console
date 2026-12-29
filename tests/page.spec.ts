@@ -8,9 +8,7 @@ const project = (page: Page, name: string) =>
   page
     .getByRole('region', { name: 'Projects' })
     .getByRole('listitem')
-    .filter({
-      has: page.getByRole('heading', { name, exact: true }),
-    });
+    .filter({ has: page.locator('summary').getByText(name, { exact: true }) });
 const server = (page: Page, name: string) => page.getByRole('article', { name, exact: true });
 const headline = (page: Page) => page.getByRole('heading', { level: 1 });
 
@@ -61,13 +59,81 @@ const states = [
   },
 ];
 
+const site = (page: Page, address: string) =>
+  page
+    .getByRole('region', { name: 'Sites', exact: true })
+    .getByRole('listitem')
+    .filter({
+      has: page.locator('summary', { hasText: address }),
+    });
+
+test('shows every site with its history', async ({ page }) => {
+  await open(page, DAYS.bad);
+
+  for (const name of 'plex sonarr radarr bazarr hydra nzb deluge tautulli files'.split(' ')) {
+    const media = page.getByRole('region', { name: 'Media' });
+    await expect(media.locator('summary', { hasText: `${name}.vyoh.gg` })).toBeVisible();
+  }
+  const bazarr = site(page, 'bazarr.vyoh.gg');
+  await expect(bazarr).toContainText('Fine, down 6 times in 90 days');
+  await bazarr.locator('summary').click();
+  await expect(bazarr.getByText('25 Dec 19:42')).toBeVisible();
+  await expect(bazarr.getByText('and 1 more')).toBeVisible();
+  await page.getByRole('radio', { name: '24 hours' }).check();
+  await expect(bazarr).toContainText('Fine, never down in 24 hours');
+  await expect(site(page, 'sonarr.vyoh.gg')).toContainText('down once in 24 hours');
+
+  const artifacts = site(page, 'artifacts.vyoh.gg');
+  await artifacts.locator('summary').click();
+  await expect(artifacts.getByText('Down since 19:39: it answered 502')).toBeVisible();
+  await expect(page.getByText('Also down: artifacts.vyoh.gg')).toBeVisible();
+  await expect(project(page, 'artifacts')).toContainText('site down for 3 min');
+});
+
+test('says of a young history since when it is', async ({ page }) => {
+  await open(page, DAYS.young);
+  await expect(site(page, 'files.vyoh.gg')).toContainText('never down since 27 Dec 07:42');
+});
+
+test('never says how a site is when nobody knows', async ({ page }) => {
+  await open(page, DAYS.sitesOld);
+  const artifacts = site(page, 'artifacts.vyoh.gg');
+  await artifacts.locator('summary').click();
+  await expect(artifacts.getByText('Not known since 19:37')).toBeVisible();
+  await expect(artifacts.getByText('until the last check, 2 min')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Media' })).toContainText('not known');
+
+  await open(page, DAYS.sitesUnknown);
+  await artifacts.locator('summary').click();
+  await expect(artifacts.getByText('Unknown since 18:42')).toBeVisible();
+
+  await open(page, DAYS.noSites);
+  await expect(project(page, 'hello')).toContainText('site unknown');
+  await expect(page.getByText('Not known: there is no answer about them.')).toBeVisible();
+});
+
+test('adds up the memory of a project, with the right units', async ({ page, isMobile }) => {
+  await open(page, DAYS.strange);
+  const vyoh = project(page, 'vyoh-gg').locator('summary');
+  // One of its containers has no limit, so there is nothing that this is a part of.
+  await expect(vyoh).toContainText('5.4 GB');
+  await expect(vyoh).not.toContainText(' of ');
+  await expect(project(page, 'bare').locator('summary')).toContainText('no number');
+
+  await open(page, DAYS.good);
+  const hello = project(page, 'hello').locator('summary');
+  await expect(hello.getByText('MB').filter({ visible: true })).toHaveCount(1);
+  if (!isMobile) await expect(hello.getByText('of 512 MB')).toBeVisible();
+});
+
 test('says on a good day that nothing needs the owner', async ({ page }) => {
   await open(page, DAYS.good);
 
   await expect(headline(page)).toHaveText('Nothing needs you');
   await expect(page).toHaveTitle('Nothing needs you · console');
   await expect(server(page, 'vyoh')).toContainText('371 free of 503 GB');
-  await expect(project(page, 'hello')).toContainText('71 of 256 MB');
+  await project(page, 'hello').locator('summary').click();
+  await expect(project(page, 'hello').getByText('71 of 256 MB')).toBeVisible();
 });
 
 test('shows on a bad day what is wrong, and whether a message was sent', async ({ page }) => {
@@ -89,7 +155,7 @@ test('shows on a bad day what is wrong, and whether a message was sent', async (
   await expect(problems.getByText('26 Dec 14:42')).toBeVisible();
   await expect(server(page, 'vyoh')).toContainText('Silent');
   await expect(project(page, 'hello')).toContainText('Unknown, vyoh is silent');
-  await expect(project(page, 'argus-trial')).toContainText('Wanted');
+  await expect(project(page, 'argus-trial')).toContainText('7 is wanted');
   await expect(project(page, 'pulse')).toContainText('since 27 Dec 17:42');
 });
 
@@ -196,6 +262,7 @@ test('works by keyboard, and is large enough for a finger', async ({ page, isMob
   await expect(server(page, 'vyoh').getByText('engram-prod/api')).toBeVisible();
 
   if (!isMobile) return;
+  await openRows(page);
   const targets = page.locator('main a, summary, fieldset label');
   for (const target of await targets.all()) {
     expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(43.5);

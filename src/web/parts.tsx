@@ -1,6 +1,7 @@
+import { Bar } from '@vyoh/ui/bars';
 import type { ReactNode } from 'react';
 import { bytes } from './format.ts';
-import type { Amount, ContainerView, Mark } from './model.ts';
+import type { ContainerView, Mark } from './model.ts';
 
 const COLOUR: Record<Mark, string> = {
   fine: 'text-success',
@@ -53,29 +54,20 @@ export const Figure = ({
   </span>
 );
 
-export function Bar({
-  used,
-  total,
-  faded,
-  className = '',
-}: Amount & { faded: boolean; className?: string }) {
-  const share = Math.min(100, Math.max(1, (used / total) * 100));
-  return (
-    <span
-      aria-hidden="true"
-      className={`block h-1 overflow-hidden rounded-full bg-border ${className}`}
-    >
-      <span
-        className={`block h-full rounded-full ${faded ? 'bg-input/50' : 'bg-muted-foreground'}`}
-        style={{ width: `${share}%` }}
-      />
-    </span>
-  );
-}
-
-export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Section = ({
+  title,
+  side,
+  children,
+}: {
+  title: string;
+  side?: ReactNode;
+  children: ReactNode;
+}) => (
   <section aria-label={title} className="flex flex-col gap-3">
-    <h2 className="font-medium text-muted-foreground">{title}</h2>
+    <div className="flex items-center justify-between gap-4">
+      <h2 className="font-medium text-muted-foreground">{title}</h2>
+      {side}
+    </div>
     {children}
   </section>
 );
@@ -96,7 +88,7 @@ export function Containers({ containers, isOld }: { containers: ContainerView[];
           ) : (
             <>
               {memory !== null && limit ? (
-                <Bar used={memory} total={limit} faded={isOld} />
+                <Bar value={memory} max={limit} className={isOld ? 'opacity-50' : ''} />
               ) : (
                 <span />
               )}

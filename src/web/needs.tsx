@@ -121,7 +121,7 @@ function ProblemRow({
   now: Date;
   isLost: boolean;
 }) {
-  const { title, text, since, told, server } = problem;
+  const { title, text, also, since, told, server } = problem;
   const status: Status = isLost ? { mark: 'unknown', word: problem.status.word } : problem.status;
   const where = server && !title.includes(server) ? `on ${server}` : null;
   return (
@@ -137,6 +137,11 @@ function ProblemRow({
             {text}
           </p>
         )}
+        {also.map((line) => (
+          <p key={line} className="break-words text-pretty">
+            {line}
+          </p>
+        ))}
       </div>
       <div className="col-start-2 flex flex-wrap gap-x-3 text-muted-foreground sm:col-start-3 sm:flex-col sm:items-end sm:gap-0.5">
         <span>

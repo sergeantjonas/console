@@ -46,7 +46,7 @@ The page asks its own server every 15 seconds, and that server asks
 browser. The server also asks once a minute without a visitor, and keeps the last answer in
 its memory. There is no database.
 
-From top to bottom: what needs the owner, the servers, and the projects. The plan is in
+From top to bottom: what needs the owner, the servers, the projects, and the sites. The plan is in
 [`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md) of the
 platform repo.
 
@@ -56,6 +56,10 @@ platform repo.
   is no last answer until pulse gives one.
 - **The top is only green** when nothing is open and pulse calls nothing late, failed or
   unknown. Pulse can wait a few minutes before it makes a problem of what is late.
+- **The sites** are all that pulse checks, each by its own address, with its outages of 90 days.
+  Low is fine, high is down, and a dot is a time that nobody saw. They are unknown when the
+  last check is more than 3 minutes old. The first day of a site counts from its first check
+  on, where the public status page wants half a day.
 - **A kind of problem that the page does not know** is shown by its own name and its
   subject. The ones that it knows have their words in `src/web/words.ts`.
 - **What is wanted, a hold and the state of a container** come from the reports of the

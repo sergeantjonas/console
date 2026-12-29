@@ -1,4 +1,6 @@
-import type { Answer, State, Trouble } from '../contract/state.ts';
+import type * as z from 'zod/mini';
+import { sitesSchema } from '../contract/sites.ts';
+import type { Answer, Trouble } from '../contract/state.ts';
 import { stateSchema } from '../contract/state.ts';
 
 export type PulseOptions = {
@@ -12,51 +14,68 @@ export type PulseOptions = {
   reuseMs?: number;
 };
 
-type Log = { warn: (details: object, message: string) => void; info: (message: string) => void };
+type Log = {
+  warn: (details: object, message: string) => void;
+  info: (details: object, message: string) => void;
+};
 
-/** Asks pulse, and remembers the last state that it gave. */
+/** Asks pulse, and remembers the last state that it gave, and the last sites. */
 export function askPulse(
   { address, key, timeoutMs = 3000, reuseMs = 5000 }: PulseOptions,
   log: Log,
   closing: AbortSignal,
 ) {
-  let last: { state: State; at: Date } | null = null;
-  let trouble: Trouble | null = key === null ? 'no-key' : null;
   let askedAt = Number.NEGATIVE_INFINITY;
   let asking: Promise<void> | null = null;
 
-  async function ask(): Promise<void> {
-    const before = trouble;
-    try {
-      const response = await fetch(new URL('/api/state', address), {
-        headers: { authorization: `Bearer ${key}` },
-        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), closing]),
-        // The key is for this address only.
-        redirect: 'error',
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        trouble = response.status === 401 || response.status === 403 ? 'refused' : 'no-answer';
-        if (trouble !== before) log.warn({ status: response.status }, 'pulse gives no state');
-        return;
+  function source<Schema extends z.ZodMiniType>(path: string, schema: Schema, patienceMs: number) {
+    const known: {
+      last: { answer: z.output<Schema>; at: Date } | null;
+      trouble: Trouble | null;
+    } = { last: null, trouble: key === null ? 'no-key' : null };
+
+    async function ask(): Promise<void> {
+      const before = known.trouble;
+      try {
+        const response = await fetch(new URL(path, address), {
+          headers: { authorization: `Bearer ${key}` },
+          signal: AbortSignal.any([AbortSignal.timeout(patienceMs), closing]),
+          // The key is for this address only.
+          redirect: 'error',
+        });
+        const { ok, status } = response;
+        if (!ok) {
+          await response.body?.cancel();
+          known.trouble = status === 401 || status === 403 ? 'refused' : 'no-answer';
+          if (known.trouble !== before) log.warn({ path, status }, 'pulse gives no answer');
+          return;
+        }
+        const answer = schema.safeParse(await readJson(response));
+        if (!answer.success) {
+          known.trouble = 'unexpected';
+          const where = answer.error.issues.slice(0, 5).map((issue) => issue.path.join('.'));
+          if (known.trouble !== before) log.warn({ path, where }, 'pulse breaks its contract');
+          return;
+        }
+        known.last = { answer: answer.data, at: new Date() };
+        known.trouble = null;
+        if (before !== null) log.info({ path }, 'pulse answers again');
+      } catch (error) {
+        if (closing.aborted) return;
+        known.trouble = 'no-answer';
+        if (known.trouble !== before) log.warn({ path, err: error }, 'pulse does not answer');
       }
-      const answer = stateSchema.safeParse(await readJson(response));
-      if (!answer.success) {
-        trouble = 'unexpected';
-        const where = answer.error.issues.slice(0, 5).map(({ path }) => path.join('.'));
-        if (trouble !== before) log.warn({ where }, 'pulse breaks its contract');
-        return;
-      }
-      last = { state: answer.data, at: new Date() };
-      trouble = null;
-      if (before !== null) log.info('pulse answers again');
-    } catch (error) {
-      if (closing.aborted) return;
-      trouble = 'no-answer';
-      if (trouble !== before) log.warn({ err: error }, 'pulse does not answer');
-    } finally {
-      askedAt = performance.now();
     }
+    return { known, ask };
+  }
+
+  const state = source('/api/state', stateSchema, timeoutMs);
+  // Pulse has these ready in its memory. Without them the state still counts, so it does
+  // not wait long for them.
+  const sites = source('/api/sites', sitesSchema, timeoutMs / 3);
+  async function ask(): Promise<void> {
+    await Promise.all([state.ask(), sites.ask()]);
+    askedAt = performance.now();
   }
 
   return async (): Promise<Answer> => {
@@ -69,9 +88,10 @@ export function askPulse(
     }
     return {
       now: new Date().toISOString(),
-      trouble,
-      answeredAt: last?.at.toISOString() ?? null,
-      state: last?.state ?? null,
+      trouble: state.known.trouble,
+      answeredAt: state.known.last?.at.toISOString() ?? null,
+      state: state.known.last?.answer ?? null,
+      sites: sites.known.last?.answer ?? null,
     };
   };
 }

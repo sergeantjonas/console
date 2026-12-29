@@ -2,6 +2,7 @@
 // the full library adds 15 kB to its script after compression.
 import * as z from 'zod/mini';
 import type { Pulse } from './others/pulse.ts';
+import { sitesSchema } from './sites.ts';
 
 const moment = () => z.iso.datetime();
 
@@ -59,6 +60,9 @@ export const answerSchema = z.object({
   answeredAt: z.nullable(moment()),
   /** The last one that pulse gave. null when the console has had none since it started. */
   state: z.nullable(stateSchema),
+  /** The last that pulse said of the sites. It has a time of its own, `checkedAt`. */
+  // Optional, because during a deploy the page can be newer than the server.
+  sites: z.optional(z.nullable(sitesSchema)),
 });
 
 export type State = z.infer<typeof stateSchema>;

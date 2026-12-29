@@ -1,13 +1,14 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ask } from '@vyoh/server/page';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { answerSchema } from '../contract/state.ts';
 import { viewOf } from './model.ts';
 import { Needs } from './needs.tsx';
 import { Section } from './parts.tsx';
 import { Project } from './projects.tsx';
 import { Server } from './servers.tsx';
+import { Sites } from './sites.tsx';
 
 /** Pulse works it out as often. */
 const EVERY_MS = 15_000;
@@ -68,7 +69,8 @@ export function ConsolePage() {
   const wasOld = stoodAt - dataUpdatedAt > LONGEST_WITHOUT_ANSWER;
   const isBack = isOld && !wasOld && time - backAt < 2 * TICK_MS;
   const own = isError ? 'no-console' : isBack ? 'asking' : isOld ? 'no-console' : null;
-  const view = viewOf(data, own);
+  // The clock draws the page again every few seconds, and that changes nothing in here.
+  const view = useMemo(() => viewOf(data, own), [data, own]);
   const isLost = view.doubt !== null;
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-9 px-4 pt-3 pb-16 text-sm sm:px-8 sm:pt-5">
@@ -93,13 +95,14 @@ export function ConsolePage() {
         )}
         {view.projects.length > 0 && (
           <Section title="Projects">
-            <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {view.projects.map((project) => (
                 <Project key={`${project.server}/${project.name}`} project={project} now={now} />
               ))}
             </ul>
           </Section>
         )}
+        {data?.state && <Sites groups={view.groups} now={now} />}
       </main>
     </div>
   );

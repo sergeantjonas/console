@@ -1,7 +1,7 @@
 {
   "x-taken-from": {
     "repo": "sergeantjonas/pulse",
-    "commit": "e7d5da2a636437117b83df45bace1080841f5d09"
+    "commit": "0d4365dab8483047ce978dbbca310780155d926b"
   },
   "openapi": "3.1.0",
   "info": {
@@ -93,6 +93,12 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 200
+                                },
+                                "audience": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "description": "Only one for \"users\" can be on the status page. Left out, it is not."
                                 },
                                 "live": {
                                   "anyOf": [
@@ -603,6 +609,396 @@
                       "type": {
                         "type": "string",
                         "enum": [
+                          "gg.vyoh.drill"
+                        ]
+                      },
+                      "subject": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Where the copies of databases are that were opened and restored: \"Backblaze\"."
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "skipped"
+                            ],
+                            "description": "\"skipped\" when the sender decided not to act."
+                          },
+                          "nextBefore": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The time before which the next fact of this kind has to come."
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "description": "Why it failed or was skipped. Needed for both, and shown as plain text. Cut a longer one, and not in the middle of an emoji: half a character is refused."
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "specversion",
+                      "id",
+                      "source",
+                      "time",
+                      "type",
+                      "subject",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "specversion": {
+                        "type": "string",
+                        "enum": [
+                          "1.0"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "With the source it is unique, so sending it again is no harm."
+                      },
+                      "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "The sender, as the list of pulse calls it."
+                      },
+                      "time": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it happened, by the clock of the sender."
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "gg.vyoh.copies"
+                        ]
+                      },
+                      "subject": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The server that keeps copies of the backups of others."
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "skipped"
+                            ],
+                            "description": "\"skipped\" when the sender decided not to act."
+                          },
+                          "nextBefore": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The time before which the next fact of this kind has to come."
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "description": "Why it failed or was skipped. Needed for both, and shown as plain text. Cut a longer one, and not in the middle of an emoji: half a character is refused."
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "specversion",
+                      "id",
+                      "source",
+                      "time",
+                      "type",
+                      "subject",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "specversion": {
+                        "type": "string",
+                        "enum": [
+                          "1.0"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "With the source it is unique, so sending it again is no harm."
+                      },
+                      "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "The sender, as the list of pulse calls it."
+                      },
+                      "time": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it happened, by the clock of the sender."
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "gg.vyoh.system-updates"
+                        ]
+                      },
+                      "subject": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The server."
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "skipped"
+                            ],
+                            "description": "\"skipped\" when the sender decided not to act."
+                          },
+                          "nextBefore": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The time before which the next fact of this kind has to come."
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "description": "Why it failed or was skipped. Needed for both, and shown as plain text. Cut a longer one, and not in the middle of an emoji: half a character is refused."
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "specversion",
+                      "id",
+                      "source",
+                      "time",
+                      "type",
+                      "subject",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "specversion": {
+                        "type": "string",
+                        "enum": [
+                          "1.0"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "With the source it is unique, so sending it again is no harm."
+                      },
+                      "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "The sender, as the list of pulse calls it."
+                      },
+                      "time": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it happened, by the clock of the sender."
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "gg.vyoh.restart"
+                        ]
+                      },
+                      "subject": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The server. It failed when a restart waits for too long."
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "skipped"
+                            ],
+                            "description": "\"skipped\" when the sender decided not to act."
+                          },
+                          "nextBefore": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The time before which the next fact of this kind has to come."
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "description": "Why it failed or was skipped. Needed for both, and shown as plain text. Cut a longer one, and not in the middle of an emoji: half a character is refused."
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "specversion",
+                      "id",
+                      "source",
+                      "time",
+                      "type",
+                      "subject",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "specversion": {
+                        "type": "string",
+                        "enum": [
+                          "1.0"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "With the source it is unique, so sending it again is no harm."
+                      },
+                      "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "The sender, as the list of pulse calls it."
+                      },
+                      "time": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it happened, by the clock of the sender."
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "gg.vyoh.update-bot"
+                        ]
+                      },
+                      "subject": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The App that opens the pull requests with updates: \"vyoh-updates\"."
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "skipped"
+                            ],
+                            "description": "\"skipped\" when the sender decided not to act."
+                          },
+                          "nextBefore": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The time before which the next fact of this kind has to come."
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "description": "Why it failed or was skipped. Needed for both, and shown as plain text. Cut a longer one, and not in the middle of an emoji: half a character is refused."
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "specversion",
+                      "id",
+                      "source",
+                      "time",
+                      "type",
+                      "subject",
+                      "data"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "specversion": {
+                        "type": "string",
+                        "enum": [
+                          "1.0"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "With the source it is unique, so sending it again is no harm."
+                      },
+                      "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "The sender, as the list of pulse calls it."
+                      },
+                      "time": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it happened, by the clock of the sender."
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
                           "gg.vyoh.way-out"
                         ]
                       },
@@ -726,6 +1122,209 @@
                     "duplicate",
                     "lastRoundAt",
                     "waiting"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites": {
+      "get": {
+        "x-users": [
+          "console"
+        ],
+        "x-expect": "Asked as often as the state. Every site by its own address.",
+        "x-when-down": "The console shows the sites as unknown.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "The clock of pulse when it sent this. The rest can come from its memory."
+                    },
+                    "checkedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When pulse last checked the sites. An old time means that nobody knows."
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      },
+                      "description": "In the order of the page."
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "What the page calls it: mostly its address."
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Without https. null for sites that are one line together."
+                          },
+                          "group": {
+                            "type": "string",
+                            "description": "The id of a group."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "down",
+                              "unknown"
+                            ],
+                            "description": "\"down\" after three failed checks in a row."
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "For \"down\" the first check that failed, for \"unknown\" when that began, and for \"up\" the first good check after the last outage, or `watchedFrom` when there was none."
+                          },
+                          "watchedFrom": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The first check, or 90 days ago when that is later."
+                          },
+                          "outages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "When it began."
+                                },
+                                "until": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "null while it lasts."
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "until"
+                              ]
+                            },
+                            "description": "Of the last 90 days, the oldest first, without overlap. At most 300: with more, the oldest are left out and `watchedFrom` is later."
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "address",
+                          "group",
+                          "state",
+                          "since",
+                          "watchedFrom",
+                          "outages"
+                        ]
+                      }
+                    },
+                    "gaps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When it began."
+                          },
+                          "until": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "null while it lasts."
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "until"
+                        ]
+                      },
+                      "description": "When nobody knows how the sites were, the oldest first, without overlap. An outage ends where one begins."
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "checkedAt",
+                    "groups",
+                    "sites",
+                    "gaps"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        503
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
                   ]
                 }
               }
@@ -1128,6 +1727,209 @@
                     "problems",
                     "missed",
                     "signals"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "x-users": [
+          "status.vyoh.gg"
+        ],
+        "x-expect": "Asked once a minute by every open page. Pulse makes it every 15 seconds.",
+        "x-when-down": "The page says that our monitoring does not answer, and keeps the history.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "The clock of pulse when it sent this. The rest can come from its memory."
+                    },
+                    "checkedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When pulse last checked the sites. An old time means that nobody knows."
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      },
+                      "description": "In the order of the page."
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "What the page calls it: mostly its address."
+                          },
+                          "address": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Without https. null for sites that are one line together."
+                          },
+                          "group": {
+                            "type": "string",
+                            "description": "The id of a group."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "down",
+                              "unknown"
+                            ],
+                            "description": "\"down\" after three failed checks in a row."
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "For \"down\" the first check that failed, for \"unknown\" when that began, and for \"up\" the first good check after the last outage, or `watchedFrom` when there was none."
+                          },
+                          "watchedFrom": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "The first check, or 90 days ago when that is later."
+                          },
+                          "outages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "When it began."
+                                },
+                                "until": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "null while it lasts."
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "until"
+                              ]
+                            },
+                            "description": "Of the last 90 days, the oldest first, without overlap. At most 300: with more, the oldest are left out and `watchedFrom` is later."
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "address",
+                          "group",
+                          "state",
+                          "since",
+                          "watchedFrom",
+                          "outages"
+                        ]
+                      }
+                    },
+                    "gaps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When it began."
+                          },
+                          "until": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "null while it lasts."
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "until"
+                        ]
+                      },
+                      "description": "When nobody knows how the sites were, the oldest first, without overlap. An outage ends where one begins."
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "checkedAt",
+                    "groups",
+                    "sites",
+                    "gaps"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "number",
+                      "enum": [
+                        503
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "error",
+                    "message"
                   ]
                 }
               }
