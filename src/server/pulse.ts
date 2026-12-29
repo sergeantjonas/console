@@ -1,4 +1,6 @@
+import { Refusal } from '@vyoh/server';
 import type * as z from 'zod/mini';
+import { type History, historySchema, type SignalName } from '../contract/history.ts';
 import { sitesSchema } from '../contract/sites.ts';
 import type { Answer, Trouble } from '../contract/state.ts';
 import { stateSchema } from '../contract/state.ts';
@@ -19,6 +21,9 @@ type Log = {
   info: (details: object, message: string) => void;
 };
 
+/** Enough for ten deploys with what happened to their site in between, and for a week of nights. */
+const MOST_FACTS = 60;
+
 /** Asks pulse, and remembers the last state that it gave, and the last sites. */
 export function askPulse(
   { address, key, timeoutMs = 3000, reuseMs = 5000 }: PulseOptions,
@@ -27,6 +32,14 @@ export function askPulse(
 ) {
   let askedAt = Number.NEGATIVE_INFINITY;
   let asking: Promise<void> | null = null;
+
+  const get = (path: string, patienceMs: number) =>
+    fetch(new URL(path, address), {
+      headers: { authorization: `Bearer ${key}` },
+      signal: AbortSignal.any([AbortSignal.timeout(patienceMs), closing]),
+      // The key is for this address only.
+      redirect: 'error',
+    });
 
   function source<Schema extends z.ZodMiniType>(path: string, schema: Schema, patienceMs: number) {
     const known: {
@@ -37,12 +50,7 @@ export function askPulse(
     async function ask(): Promise<void> {
       const before = known.trouble;
       try {
-        const response = await fetch(new URL(path, address), {
-          headers: { authorization: `Bearer ${key}` },
-          signal: AbortSignal.any([AbortSignal.timeout(patienceMs), closing]),
-          // The key is for this address only.
-          redirect: 'error',
-        });
+        const response = await get(path, patienceMs);
         const { ok, status } = response;
         if (!ok) {
           await response.body?.cancel();
@@ -78,7 +86,7 @@ export function askPulse(
     askedAt = performance.now();
   }
 
-  return async (): Promise<Answer> => {
+  async function lookAtState(): Promise<Answer> {
     if (key !== null && performance.now() - askedAt > reuseMs) {
       // Visitors at the same moment wait for the same answer.
       asking ??= ask().finally(() => {
@@ -93,7 +101,25 @@ export function askPulse(
       state: state.known.last?.answer ?? null,
       sites: sites.known.last?.answer ?? null,
     };
-  };
+  }
+
+  /** Not kept: it is asked when someone opens a row. Throws when it does not come. */
+  async function lookAtHistory({ source, type, subject }: SignalName): Promise<History> {
+    // Only what is on the page, so nobody can use the key to look around.
+    const isShown = state.known.last?.answer.signals.some(
+      (one) => one.source === source && one.type === type && one.subject === subject,
+    );
+    if (!isShown) throw new Refusal(404, 'There is no history of this one.');
+    const query = new URLSearchParams({ source, type, subject, most: `${MOST_FACTS}` });
+    const response = await get(`/api/facts?${query}`, timeoutMs);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`pulse answers ${response.status} to the history of ${type}`);
+    }
+    return historySchema.parse(await readJson(response));
+  }
+
+  return { state: lookAtState, history: lookAtHistory };
 }
 
 /** Text that is no JSON breaks the contract too. An answer that stops halfway is no answer. */

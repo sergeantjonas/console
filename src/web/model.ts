@@ -1,13 +1,19 @@
+import type { SignalName } from '../contract/history.ts';
 import type { SiteAnswer, Sites } from '../contract/sites.ts';
 import type { Answer, Problem, Signal, Trouble } from '../contract/state.ts';
 import { edgesOf, type Reach, type Strip, stripOf } from './strip.ts';
 import {
   ABOUT_MANY,
   alsoOf,
+  BACKUPS,
   CERTIFICATE,
   CONTAINER,
   DEPLOY,
+  type JobKind,
+  jobOf,
+  listOf,
   REPORT,
+  RESTART,
   SITE,
   wordsOf,
 } from './words.ts';
@@ -59,6 +65,18 @@ export type SiteView = {
   outages: SiteAnswer['outages'];
   strips: Record<Reach, Strip>;
 };
+export type JobView = {
+  key: string;
+  /** Null when pulse has not heard it yet, so there is no history. */
+  name: SignalName | null;
+  kind: JobKind;
+  title: string;
+  status: Status;
+  isLate: boolean;
+  /** What came out of it the last time. */
+  result: string | null;
+  at: string | null;
+};
 type Version = { deployNumber: number; commit: string };
 export type ProjectView = {
   name: string;
@@ -72,6 +90,9 @@ export type ProjectView = {
   containers: ContainerView[];
   /** null when pulse does not check it, and "unknown" when it told of no site at all. */
   site: SiteView | 'unknown' | null;
+  deploys: SignalName | null;
+  /** The nightly rounds of its server, when it has a database there. */
+  nights: { name: SignalName; isLate: boolean } | null;
 };
 export type SiteGroup = { id: string; name: string; sites: SiteView[] };
 export type ProblemView = {
@@ -99,6 +120,9 @@ export type View = {
   projects: ProjectView[];
   /** Of the sites. null when pulse has not told about them. */
   groups: SiteGroup[] | null;
+  /** When pulse saw nothing. */
+  gaps: Sites['gaps'];
+  jobs: JobView[];
   /** What is late or failed, while pulse waits before it calls that a problem. */
   unsettled: string[];
   /** What pulse itself calls unknown. */
@@ -119,6 +143,8 @@ export function viewOf(answer: Answer | undefined, ofPage: Doubt | null): View {
       servers: [],
       projects: [],
       groups: null,
+      gaps: [],
+      jobs: [],
       unsettled: [],
       unknown: 0,
     };
@@ -145,14 +171,10 @@ export function viewOf(answer: Answer | undefined, ofPage: Doubt | null): View {
     projects: reports
       .flatMap((report) => projectsOf(report, signals, answer.sites ? sites : null, doubt !== null))
       .sort((one, other) => one.name.localeCompare(other.name)),
+    gaps: answer.sites?.gaps ?? [],
+    jobs: jobsOf(signals, doubt !== null),
     groups: groupsOf(answer.sites?.groups, sites),
-    unsettled: [
-      ...new Set(
-        signals
-          .filter((one) => one.state === 'late' || one.state === 'failed')
-          .map(({ subject, source }) => subject ?? source),
-      ),
-    ],
+    unsettled: listOf(signals.filter((one) => one.state === 'late' || one.state === 'failed')),
     unknown: signals.filter((one) => one.state === 'unknown').length,
   };
 }
@@ -209,6 +231,46 @@ function sitesOf({ sites: all, now }: Answer, signals: Signal[], isDoubtful: boo
   });
 }
 
+/** What the page shows elsewhere. All others are jobs, also of a type that it does not know. */
+const NO_JOBS = new Set([REPORT, DEPLOY, CONTAINER, SITE, CERTIFICATE]);
+
+function jobsOf(signals: Signal[], isDoubtful: boolean): JobView[] {
+  return signals
+    .filter(({ type }) => !NO_JOBS.has(type))
+    .map((signal) => {
+      const { source, type, subject, fact, state } = signal;
+      const { order, kind, title, result } = jobOf(signal);
+      const job: JobView = {
+        key: `${source} ${type} ${subject}`,
+        name: nameOf(signal),
+        kind,
+        title,
+        status: isDoubtful ? UNKNOWN : statusOfJob(signal),
+        isLate: state === 'late',
+        result: fact?.outcome === 'skipped' ? `Skipped: ${fact.text}` : result,
+        at: fact?.time ?? null,
+      };
+      return { job, order };
+    })
+    .sort((one, other) => one.order - other.order || one.job.title.localeCompare(other.job.title))
+    .map(({ job }) => job);
+}
+
+/** Under this name pulse gives its history. */
+const nameOf = ({ source, type, subject }: Signal): SignalName | null =>
+  subject === null ? null : { source, type, subject };
+
+function statusOfJob({ type, state, why }: Signal): Status {
+  if (state === 'fine') return { mark: 'fine', word: 'Fine' };
+  if (state === 'late') return { mark: 'late', word: 'Late' };
+  if (state === 'unknown') {
+    return { mark: 'unknown', word: why === 'never-heard' ? 'Not heard yet' : 'Unknown' };
+  }
+  return type === RESTART
+    ? { mark: 'late', word: 'Waits for too long' }
+    : { mark: 'broken', word: 'Failed' };
+}
+
 const UNKNOWN: Status = { mark: 'unknown', word: 'Unknown' };
 
 function serverOf(report: Signal, signals: Signal[], isDoubtful: boolean): ServerView {
@@ -258,7 +320,12 @@ function projectsOf(
     const live = versionOf(project.live);
     const wanted = versionOf(project.wanted);
     const told = deploy?.fact?.data;
+    const rounds = signals.find((one) => one.type === BACKUPS && one.server === server);
+    const nights = rounds && nameOf(rounds);
+    const hasDatabase = Array.isArray(data.databases) && data.databases.includes(name);
     return {
+      deploys: deploy ? nameOf(deploy) : null,
+      nights: hasDatabase && nights ? { name: nights, isLate: rounds.state === 'late' } : null,
       site: sites ? (sites.find((site) => site.address === project.address) ?? null) : 'unknown',
       name,
       address: str(project.address),

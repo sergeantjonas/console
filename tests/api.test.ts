@@ -4,7 +4,7 @@ import { sitesSchema } from '../src/contract/sites.ts';
 import { type Answer, answerSchema } from '../src/contract/state.ts';
 import { buildApp } from '../src/server/app.ts';
 import { askPulse, type PulseOptions } from '../src/server/pulse.ts';
-import { DAYS } from './samples.ts';
+import { DAYS, historyOf } from './samples.ts';
 import { startPulse } from './stand-in.ts';
 
 const KEY = 'a-key-of-the-tests';
@@ -166,7 +166,7 @@ test('writes in its log that pulse is gone, and never the key', async () => {
   };
   const never = new AbortController().signal;
   const options = { address: pulse.address, key: KEY, reuseMs: -1 };
-  const ask = askPulse(options, log, never);
+  const { state: ask } = askPulse(options, log, never);
   await ask();
   await pulse.stop();
   await ask();
@@ -174,6 +174,37 @@ test('writes in its log that pulse is gone, and never the key', async () => {
 
   expect(lines.filter((line) => line === 'pulse does not answer')).toHaveLength(1);
   expect(lines.join()).not.toContain(KEY);
+});
+
+test('gives the history of what is on the page, and of nothing else', async () => {
+  const app = buildApp({
+    logger: false,
+    pulse: { address: pulse.address, key: KEY, timeoutMs: 300 },
+  });
+  apps.push(app);
+  const look = (query: Record<string, string>) => app.inject({ url: '/api/history', query });
+  const name = { source: 'deployer.vyoh', type: 'gg.vyoh.deploy', subject: 'hello' };
+  expect((await look(name)).statusCode).toBe(404);
+  await app.inject('/api/state');
+
+  // Pulse has a fault, and later another form.
+  expect((await look(name)).statusCode).toBe(503);
+  pulse.facts = { facts: 'none' };
+  expect((await look(name)).statusCode).toBe(503);
+  pulse.facts = historyOf('gg.vyoh.deploy', 'hello');
+  const good = await look(name);
+  expect(good.statusCode).toBe(200);
+  expect(good.headers['cache-control']).toBe('no-store');
+  expect(good.json().facts).toHaveLength(15);
+  expect(good.body).not.toContain(KEY);
+  expect(pulse.askedFor.at(-1)).toBe(
+    '/api/facts?source=deployer.vyoh&type=gg.vyoh.deploy&subject=hello&most=60',
+  );
+
+  const asked = pulse.askedFor.length;
+  expect((await look({ ...name, subject: 'something-else' })).statusCode).toBe(404);
+  expect((await look({ type: name.type })).statusCode).toBe(400);
+  expect(pulse.askedFor).toHaveLength(asked);
 });
 
 test('an unknown path under /api gives a 404 as JSON', async () => {

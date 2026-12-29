@@ -1,12 +1,21 @@
+import { en, size } from '@vyoh/server/dates';
 import type { Sites } from '../contract/sites.ts';
 import type { Problem, Signal } from '../contract/state.ts';
 import type { Mark, Status } from './model.ts';
+import { bytesOf, copiesIn } from './nights.ts';
 
 export const REPORT = 'gg.vyoh.server';
 export const DEPLOY = 'gg.vyoh.deploy';
 export const CONTAINER = 'gg.vyoh.container';
 export const SITE = 'gg.vyoh.site';
 export const CERTIFICATE = 'gg.vyoh.certificate';
+export const BACKUPS = 'gg.vyoh.backups';
+export const RESTART = 'gg.vyoh.restart';
+const RESTORE = 'gg.vyoh.restore';
+const COPIES = 'gg.vyoh.copies';
+const DRILL = 'gg.vyoh.drill';
+const SYSTEM_UPDATES = 'gg.vyoh.system-updates';
+const UPDATE_BOT = 'gg.vyoh.update-bot';
 const WAY_OUT = 'gg.vyoh.way-out';
 
 type Words = { status: Status; title: string; text?: string };
@@ -37,7 +46,7 @@ export function wordsOf(
     case 'late': {
       // Before it reported for the first time, its source is all that is known.
       if (first && first.subject === null) return say('late', first.source, 'never reported');
-      return say('late', first ? nameOf(first) : name, 'is late');
+      return say('late', first ? titleOf(first) : name, 'is late');
     }
     case 'server-down':
       return say('broken', `Server ${name}`, 'is down', 'None of its sites answers either.');
@@ -86,17 +95,17 @@ function wordsOfFailed(
       return say('broken', name, 'does not stay up');
     case SITE:
       return say('broken', name, 'is down');
-    case 'gg.vyoh.backups':
+    case BACKUPS:
       return say('broken', `The backups of ${name}`, 'failed');
-    case 'gg.vyoh.copies':
+    case COPIES:
       return say('broken', `The copies on ${name}`, 'are not all there');
-    case 'gg.vyoh.drill':
+    case DRILL:
       return say('broken', `The copies at ${name}`, 'cannot all be used');
-    case 'gg.vyoh.system-updates':
+    case SYSTEM_UPDATES:
       return say('broken', `Server ${name}`, 'does not get its system updates');
-    case 'gg.vyoh.restart':
+    case RESTART:
       return say('late', `Server ${name}`, 'has to be restarted');
-    case 'gg.vyoh.update-bot':
+    case UPDATE_BOT:
       return say('broken', 'The update bot', 'failed');
     case WAY_OUT:
       return say('broken', first.source, `cannot reach ${name}`);
@@ -114,23 +123,24 @@ type Part = Problem['parts'][number];
 const NAMES: Record<string, (subject: string, source: string) => string> = {
   [REPORT]: (server) => `Server ${server}`,
   [DEPLOY]: (project) => `The deploy of ${project}`,
-  'gg.vyoh.restore': (project) => `The restore of ${project}`,
-  'gg.vyoh.backups': (server) => `The backups of ${server}`,
-  'gg.vyoh.copies': (server) => `The copies on ${server}`,
-  'gg.vyoh.drill': (place) => `The test of the copies at ${place}`,
-  'gg.vyoh.system-updates': (server) => `The system updates of ${server}`,
-  'gg.vyoh.restart': (server) => `The look for a restart of ${server}`,
-  'gg.vyoh.update-bot': () => 'The update bot',
+  [RESTORE]: (project) => `The restore of ${project}`,
+  [BACKUPS]: (server) => `The backups of ${server}`,
+  [COPIES]: (server) => `The copies on ${server}`,
+  [DRILL]: (place) => `The test of the copies at ${place}`,
+  [SYSTEM_UPDATES]: (server) => `The system updates of ${server}`,
+  [RESTART]: (server) => `The look for a restart of ${server}`,
+  [UPDATE_BOT]: () => 'The update bot',
   [WAY_OUT]: (way, source) => `The way of ${source} to ${way}`,
 };
 /** One source and server can have more than one signal, so the subject alone says too little. */
-const nameOf = ({ source, type, subject }: Part): string =>
+const titleOf = ({ source, type, subject }: Part): string =>
   subject === null ? source : (NAMES[type]?.(subject, source) ?? subject);
 
-const list = (parts: Part[]) =>
-  [...new Set(parts.map(nameOf))]
-    .map((name, at) => (at === 0 ? name : name.replace(/^The /, 'the ')))
-    .join(', ');
+/** All of them in one line, each once. */
+export const listOf = (parts: Part[]) =>
+  [...new Set(parts.map(titleOf))].map((name, at) =>
+    at === 0 ? name : name.replace(/^The /, 'the '),
+  );
 
 /** These have no part that they are about: all of their parts count alike. */
 export const ABOUT_MANY = new Set([
@@ -147,7 +157,7 @@ export const ABOUT_MANY = new Set([
 /** What else a problem explains, each as a line under it. */
 export function alsoOf({ kind, parts }: Problem, signals: Signal[]): string[] {
   const line = (words: string, some: Part[]) =>
-    some.length > 0 ? [`${words}: ${list(some)}`] : [];
+    some.length > 0 ? [`${words}: ${listOf(some).join(', ')}`] : [];
   // Pulse does not check the sites then, so they are not down.
   if (kind === 'checks-late') return [];
   if (/^pulse-was-|^nothing-arrived$/.test(kind)) return line('Still to report', parts);
@@ -171,4 +181,41 @@ export function alsoOf({ kind, parts }: Problem, signals: Signal[]): string[] {
       sites.filter((one) => !isDown(one)),
     ),
   ];
+}
+
+/** Which kind of history it has: nights with databases, one look at them, or plain results. */
+export type JobKind = 'nights' | 'copies' | 'results';
+type Job = { order: number; kind: JobKind; title: string; result: string | null };
+
+/** What a job is called in its row, and what came out of it the last time. */
+export function jobOf({ source, type, subject, server, fact }: Signal): Job {
+  const what = subject ?? server ?? source;
+  const data = fact?.data;
+  const copies = fact ? copiesIn(fact) : [];
+  const count = copies.length === 1 ? '1 database' : `${copies.length} databases`;
+  const databases = fact && `${count}, ${size(bytesOf(copies), en)}`;
+  switch (type) {
+    case BACKUPS:
+      return { order: 1, kind: 'nights', title: `Backups of ${what}`, result: databases };
+    case COPIES:
+      return { order: 2, kind: 'nights', title: `Copies on ${what}`, result: databases };
+    case DRILL: {
+      const title = `Test of the copies at ${subject ?? 'Backblaze'}`;
+      return { order: 3, kind: 'copies', title, result: databases };
+    }
+    case SYSTEM_UPDATES:
+      return { order: 4, kind: 'results', title: `System updates of ${what}`, result: null };
+    case RESTART: {
+      const result = data && (data.waitsSince ? 'one waits' : 'none waits');
+      return { order: 5, kind: 'results', title: `Restart of ${what}`, result: result ?? null };
+    }
+    case UPDATE_BOT:
+      return { order: 6, kind: 'results', title: 'Update bot', result: null };
+    case WAY_OUT:
+      return { order: 7, kind: 'results', title: `${source} reaches ${what}`, result: null };
+    case RESTORE:
+      return { order: 8, kind: 'results', title: `Restore of ${what}`, result: null };
+    default:
+      return { order: 9, kind: 'results', title: what, result: null };
+  }
 }

@@ -1,8 +1,9 @@
 import { Bar } from '@vyoh/ui/bars';
 import { Disclosure } from '@vyoh/ui/disclosure';
-import { bytes, duration, moment } from './format.ts';
+import { bytes, moment } from './format.ts';
 import type { Amount, ServerView } from './model.ts';
 import { Containers, Figure, Shape, Word } from './parts.tsx';
+import { Lasting } from './times.tsx';
 
 export function Server({
   server,
@@ -29,7 +30,7 @@ export function Server({
           <span className="ml-auto text-muted-foreground">
             {heardAt ? (
               <>
-                heard <Figure>{duration(now.getTime() - Date.parse(heardAt))}</Figure> ago
+                heard <Lasting since={heardAt} /> ago
               </>
             ) : (
               'never heard'

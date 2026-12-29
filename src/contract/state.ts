@@ -38,6 +38,7 @@ export const stateSchema = z.object({
         z.object({
           time: moment(),
           receivedAt: moment(),
+          outcome: z.enum(['ok', 'failed', 'skipped']),
           text: z.nullable(z.string()),
           data: z.record(z.string(), z.unknown()),
         }),

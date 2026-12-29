@@ -435,6 +435,135 @@ const allMedia = Object.fromEntries(
   SITES.filter(([name, group]) => isBehindPlex(name, group)).map(([name]) => [name, 9]),
 );
 
+/** Of a sender that is on no server, or that is not the deployer. */
+const job = (
+  source: string,
+  type: string,
+  subject: string,
+  at: string,
+  data: Record<string, unknown> = {},
+  more: Partial<Signal> & { text?: string } = {},
+): Signal => ({
+  ...signal('vyoh', type, subject, at, data, more),
+  source,
+  server: source.includes('.') ? subject : null,
+});
+/** 3:31 in Brussels, that many nights ago. */
+const night = (nights: number) =>
+  new Date(Date.parse('2026-12-28T02:31:12Z') - nights * D).toISOString();
+const dumped = (name: string, bytes: number) => ({
+  name,
+  bytes,
+  tested: true,
+  places: ['vyoh-argus', 'Backblaze'],
+});
+const HALF = { ...dumped('hello', 12_100), places: ['vyoh-argus'] };
+const NOT_SENT = 'hello: not sent to Backblaze: it does not answer';
+
+const withDatabases = ({ fact, ...one }: Signal): Signal => ({
+  ...one,
+  fact: fact && { ...fact, data: { ...fact.data, databases: ['hello'] } },
+});
+const jobsDay: State = {
+  ...goodDay,
+  signals: [
+    ...goodDay.signals.map((one) =>
+      one.type === 'gg.vyoh.server' && one.subject === 'vyoh' ? withDatabases(one) : one,
+    ),
+    job(
+      'backups.vyoh',
+      'backups',
+      'vyoh',
+      night(0),
+      { databases: [HALF, dumped('artifacts', 1_900_000)] },
+      { text: NOT_SENT },
+    ),
+    {
+      ...job('backups.vyoh-argus', 'backups', 'vyoh-argus', night(1), {
+        databases: [dumped('pulse', 6_300_000)],
+      }),
+      state: 'late',
+    },
+    job('scripts.vyoh-argus', 'copies', 'vyoh-argus', ago(12 * H), {
+      copies: [{ name: 'vyoh/hello', arrived: night(0), bytes: 12_600 }],
+    }),
+    job('drill', 'drill', 'Backblaze', ago(4 * D), {
+      copies: [{ name: 'hello', copy: 'hello/nightly-1', bytes: 12_000, tables: 3, rows: 210 }],
+    }),
+    job('scripts.vyoh', 'system-updates', 'vyoh', ago(10 * H), { lastGood: ago(13 * H) }),
+    job(
+      'scripts.vyoh',
+      'restart',
+      'vyoh',
+      ago(10 * H),
+      { waitsSince: ago(8 * D) },
+      { text: 'it waits for 8 days, for linux-image' },
+    ),
+    job('update-bot', 'update-bot', 'vyoh-updates', ago(14 * H), {
+      run: 'https://github.com/sergeantjonas/platform/actions/runs/1',
+    }),
+    {
+      ...job('engram', 'job', 'weekly-recap', ago(9 * H)),
+      server: null,
+      fact: {
+        id: 'recap',
+        time: ago(9 * H),
+        receivedAt: ago(9 * H),
+        outcome: 'skipped',
+        nextBefore: null,
+        text: 'it does not run on Monday',
+        data: {},
+      },
+    },
+  ],
+};
+
+type Past = NonNullable<Signal['fact']>;
+/** What pulse has of one signal of any day, the newest first. */
+export function historyOf(type: string, subject: string): { facts: Past[] } {
+  const newest = [...jobsDay.signals, ...badDay.signals].find(
+    (one) => one.type === type && one.subject === subject,
+  )?.fact;
+  if (!newest) return { facts: [] };
+  const before = (more: Partial<Past>, at: number): Past => ({
+    ...newest,
+    id: `before-${at}`,
+    outcome: 'ok',
+    text: null,
+    receivedAt: more.time ?? newest.time,
+    ...more,
+  });
+  if (type === 'gg.vyoh.backups') {
+    // Of three nights ago there is none, and artifacts is there since two nights ago.
+    const earlier = [1, 2, 4, 5].map((nights, at) => {
+      const hello = dumped('hello', 12_100 - nights * 100);
+      const databases = nights > 2 ? [hello] : [hello, dumped('artifacts', 1_800_000)];
+      return before({ time: night(nights), data: { databases } }, at);
+    });
+    return { facts: [newest, ...earlier] };
+  }
+  if (type === 'gg.vyoh.deploy') {
+    const deployNumber = Number(newest.data.deployNumber);
+    const failed = { outcome: 'failed', text: 'it did not answer /health within 60 s' } as const;
+    const earlier = Array.from({ length: 14 }, (_, at) =>
+      before(
+        {
+          time: new Date(Date.parse(newest.time) - (at + 1) * 5 * H).toISOString(),
+          data: {
+            deployNumber: deployNumber - at - 1,
+            commit: `${at}c1d2e3f4`,
+            result: at === 0 ? 'back' : at === 2 ? 'failed' : 'live',
+          },
+          ...(at === 2 && failed),
+        },
+        at,
+      ),
+    );
+    return { facts: [newest, ...earlier] };
+  }
+  return { facts: [newest, before({ time: ago(3 * D) }, 1)] };
+}
+
 const answer = (
   state: State | null,
   more: Partial<Answer> = {},
@@ -556,6 +685,8 @@ export const DAYS = {
   young: answer(goodDay, {}, sitesOf({ days: 1.5 })),
   noSites: answer(goodDay, {}, null),
   sitesOld: answer(goodDay, {}, earlier(sitesOf(isDown), 4 * M)),
+  jobs: answer(jobsDay),
+  jobsAway: answer(earlier(jobsDay, 14 * M), away, earlier(sitesOf(), 14 * M)),
   notHeard: answer(notHeard),
   unsettled: answer(unsettled),
   away: answer(earlier(badDay, 14 * M), away, earlier(sitesOf(isDown), 14 * M)),

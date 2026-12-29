@@ -1,3 +1,14 @@
+import { dates, duration as durationOf, en } from '@vyoh/server/dates';
+
+/** Such as "2026-12-28", as it is there at that moment. */
+export const { dayOf } = dates('Europe/Brussels', en);
+
+const weekdays = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Brussels',
+  weekday: 'short',
+});
+export const weekday = (date: Date) => weekdays.format(date);
+
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
@@ -24,23 +35,10 @@ export function moment(iso: string, now: Date): string {
   return day.format(date) === day.format(now) ? time : `${day.format(date)} ${time}`;
 }
 
-const UNITS = [
-  [86_400_000, 'd'],
-  [3_600_000, 'h'],
-  [60_000, 'min'],
-] as const;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+/** After a minute, seconds say nothing, and after a day neither do minutes. */
+export const stepOf = (ms: number) => (ms < MINUTE ? 1000 : ms < 24 * HOUR ? MINUTE : HOUR);
 
-/** Such as "2 h 10 min", and seconds only when there is nothing larger. */
-export function duration(ms: number): string {
-  if (ms < 60_000) return `${Math.max(0, Math.round(ms / 1000))} s`;
-  let left = ms;
-  const parts = UNITS.map(([size, unit]) => {
-    const count = Math.floor(left / size);
-    left -= count * size;
-    return count > 0 ? `${count} ${unit}` : '';
-  });
-  return parts
-    .slice(0, parts[0] ? 2 : 3)
-    .filter(Boolean)
-    .join(' ');
-}
+/** Such as "2 h 10 min", between two moments. For what goes on, there is `Lasting`. */
+export const duration = (ms: number) => durationOf(ms - (ms % stepOf(ms)), en);

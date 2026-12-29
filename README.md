@@ -46,7 +46,8 @@ The page asks its own server every 15 seconds, and that server asks
 browser. The server also asks once a minute without a visitor, and keeps the last answer in
 its memory. There is no database.
 
-From top to bottom: what needs the owner, the servers, the projects, and the sites. The plan is in
+From top to bottom: what needs the owner, the servers, the projects, the sites, and the jobs. The
+plan is in
 [`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md) of the
 platform repo.
 
@@ -60,6 +61,15 @@ platform repo.
   Low is fine, high is down, and a dot is a time that nobody saw. They are unknown when the
   last check is more than 3 minutes old. The first day of a site counts from its first check
   on, where the public status page wants half a day.
+- **The jobs** are everything else that reports: backups, copies, scripts and the update bot. A
+  type that the page does not know is there by its subject.
+- **A row that opens** asks for its history at that moment, through `GET /api/history`, which
+  passes on `GET /api/facts` of pulse. It gives only what is in the last state.
+- **A backup is good** when it was made, tested, and stored in every place. A night is a day in
+  Brussels, and its last round counts. "none came" is only for a night that pulse could have
+  heard of: not before its first one, and not when pulse was away for more than an hour
+  (`src/web/nights.ts`).
+- **Every age goes on by itself,** by the clock of the server (`src/web/times.tsx`).
 - **A kind of problem that the page does not know** is shown by its own name and its
   subject. The ones that it knows have their words in `src/web/words.ts`.
 - **What is wanted, a hold and the state of a container** come from the reports of the
