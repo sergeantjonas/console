@@ -40,10 +40,26 @@ async function open(page: Page, day: Answer, told?: Told, search = ''): Promise<
   await expect(headline(page)).not.toHaveText('Asking pulse…');
 }
 
-const openRows = (page: Page) =>
-  page.evaluate(() => {
-    for (const row of document.querySelectorAll('details')) row.open = true;
+/** Waits until all are open: what is in them is drawn, and a table that scrolls can be reached. */
+async function openRows(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const closed = [...document.querySelectorAll('details')].filter((row) => !row.open);
+    const opened = closed.map(
+      (row) => new Promise((done) => row.addEventListener('toggle', done, { once: true })),
+    );
+    for (const row of closed) row.open = true;
+    await Promise.all(opened);
+    await document.fonts.ready;
   });
+  const unreachable = () =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll('.ui-table-frame:not([tabindex])')].filter(
+          (frame) => frame.scrollWidth > frame.clientWidth + 1,
+        ).length,
+    );
+  await expect.poll(unreachable).toBe(0);
+}
 
 /** Counts the requests for a page, so a reload that is still loading counts too. */
 function countReloads(page: Page): () => number {
