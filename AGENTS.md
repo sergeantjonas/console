@@ -2,6 +2,12 @@
 
 What is unusual here. The README has the commands and the layout.
 
+- **`portfolio/` is what Prism shows of this app,** and all of it is public after the merge. Before
+  a merge that changes it, `pnpm --dir ../prism check-entry "$PWD"` passes, and Jonas looks at the
+  pictures and says yes, every time.
+- **The pictures in `portfolio/` come from `pnpm pictures`,** and never from the real app. What they
+  show is in `scripts/made-up.ts`, and not in the samples of the tests, which have real names. A
+  request without an answer there stops it, so add one that is made up too.
 - **Node comes from pnpm.** `package.json` pins it and pnpm downloads it. Run
   everything through `pnpm`: a bare `node` is the machine's own, which may be
   older.

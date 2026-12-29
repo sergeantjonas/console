@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "id": "console",
+  "name": "Console",
+  "sentence": "Tells me what needs me. On a good day, that is nothing.",
+  "runsOn": "second",
+  "code": "https://github.com/sergeantjonas/console",
+  "room": {
+    "order": 5,
+    "ground": "#2a2140",
+    "text": "#ffffff",
+    "open": null,
+    "note": "Only I can open this one. The pictures have made-up data.",
+    "pictures": {
+      "laptop": "One thing needs attention: a disk that is full in about 10 days. Below it are graphs of two servers over a day.",
+      "phone": "The same day on a phone, with the disk that fills up first, and then the first server."
+    }
+  }
+}
