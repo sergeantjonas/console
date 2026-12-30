@@ -31,3 +31,82 @@ html {
     position: static;
   }
 }
+
+/* Each run of a job is a dot on the line of time, and one that went wrong has the shape that it
+   has elsewhere on the page. */
+.runs {
+  border-top: 0;
+
+  .ui-lines-mark {
+    background: none;
+
+    &::before {
+      top: calc(50% - 4.5px);
+      left: 0;
+      width: 9px;
+      height: 9px;
+      border: 0;
+      background: var(--ui-tone, var(--success));
+      clip-path: circle(50%);
+    }
+  }
+  .ui-lines-warning::before {
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  .ui-lines-danger::before {
+    clip-path: polygon(
+      20% 0,
+      50% 30%,
+      80% 0,
+      100% 20%,
+      70% 50%,
+      100% 80%,
+      80% 100%,
+      50% 70%,
+      20% 100%,
+      0 80%,
+      30% 50%,
+      0 20%
+    );
+  }
+  /* What went wrong is never behind what went well. */
+  .ui-lines-warning,
+  .ui-lines-danger {
+    z-index: 1;
+  }
+  @media (forced-colors: active) {
+    --success: CanvasText;
+  }
+}
+
+/* A room of the map. It has two places, and the page takes the one that fits its width. */
+.room {
+  position: absolute;
+  inset: var(--wide);
+  container-type: size;
+
+  @media (width < 48rem) {
+    inset: var(--tall);
+  }
+}
+/* Too small for its words, which a screen reader still gets, and a mouse in its title. */
+@container (max-width: 4.5rem) or (max-height: 3.25rem) {
+  .room-words {
+    clip-path: inset(50%);
+  }
+}
+@container (max-width: 9.5rem) {
+  .room-most {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.room-well {
+  position: absolute;
+  inset: 2.75rem 0 0;
+}
+@container (max-width: 4.5rem) or (max-height: 3.25rem) {
+  .room-well {
+    top: 0;
+  }
+}

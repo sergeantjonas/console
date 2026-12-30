@@ -55,15 +55,19 @@ async function open(page: Page, day: Answer, told?: Told, search = ''): Promise<
 
 /** Waits until all are open: what is in them is drawn, and a table that scrolls can be reached. */
 async function openRows(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const closed = [...document.querySelectorAll('details')].filter((row) => !row.open);
-    const opened = closed.map(
-      (row) => new Promise((done) => row.addEventListener('toggle', done, { once: true })),
-    );
-    for (const row of closed) row.open = true;
-    await Promise.all(opened);
-    await document.fonts.ready;
-  });
+  const openClosed = () =>
+    page.evaluate(async () => {
+      const closed = [...document.querySelectorAll('details')].filter((row) => !row.open);
+      const opened = closed.map(
+        (row) => new Promise((done) => row.addEventListener('toggle', done, { once: true })),
+      );
+      for (const row of closed) row.open = true;
+      await Promise.all(opened);
+      await document.fonts.ready;
+      return closed.length;
+    });
+  // A group of sites has rows in it, which are drawn once it is open.
+  await expect.poll(openClosed).toBe(0);
   const unreachable = () =>
     page.evaluate(
       () =>
@@ -84,19 +88,30 @@ function countReloads(page: Page): () => number {
 }
 
 const states = [
-  ...Object.entries(DAYS).map(([name, day]) => ({
-    name: `on the day "${name}"`,
-    open: (page: Page) => open(page, day),
-  })),
-  ...Object.entries({
-    'with a silent server': { silent: { server: 'vyoh', ms: 71 * 60_000 } },
-    'on the first day of the numbers': { since: 5 * 3_600_000 },
-    'without numbers over time': { trouble: 'no-answer', isEmpty: true },
-    'with old numbers over time': { trouble: 'no-answer' },
-  } satisfies Record<string, Told>).map(([name, told]) => ({
-    name,
-    open: (page: Page) => open(page, DAYS.jobs, told),
-  })),
+  ...['', '?view=timeline']
+    .flatMap((search) => [
+      ...Object.entries(DAYS).map(([name, day]) => ({
+        name: `on the day "${name}"`,
+        told: {},
+        day,
+        search,
+      })),
+      ...Object.entries({
+        'with a silent server': { silent: { server: 'vyoh', ms: 71 * 60_000 } },
+        'on the first day of the numbers': { since: 5 * 3_600_000 },
+        'without numbers over time': { trouble: 'no-answer', isEmpty: true },
+        'with old numbers over time': { trouble: 'no-answer' },
+      } satisfies Record<string, Told>).map(([name, told]) => ({
+        name,
+        told,
+        day: DAYS.jobs,
+        search,
+      })),
+    ])
+    .map(({ name, told, day, search }) => ({
+      name: search ? `${name}, in Timeline` : name,
+      open: (page: Page) => open(page, day, told, search),
+    })),
   {
     name: 'when the console does not answer',
     open: async (page: Page) => {
@@ -576,6 +591,140 @@ test('leaves no hole in the card of a server with few containers', async ({ page
   }
 });
 
+const inTimeline = '?view=timeline';
+const lane = (page: Page, region: string, name: string) =>
+  page
+    .getByRole('region', { name: region })
+    .locator('details')
+    .filter({ has: page.locator(':scope > summary', { hasText: name }) });
+
+test('keeps the period and the moment when the view changes', async ({ page }) => {
+  await open(page, DAYS.jobs, {}, '?period=week');
+  await slider(page).focus();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowLeft');
+  const then = 'Mon 28 Dec 16:00 to 17:00';
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', then);
+
+  await page.getByRole('radio', { name: 'Timeline' }).check();
+  await expect(page).toHaveURL('/?period=week&view=timeline');
+  await expect(page.getByRole('region', { name: 'Room and backups' })).toBeVisible();
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', then);
+  await expect(page.getByRole('radio', { name: 'Week' })).toBeChecked();
+
+  // Another period keeps the view.
+  await page.getByRole('radio', { name: 'Month' }).check();
+  await expect(page).toHaveURL('/?period=month&view=timeline');
+  await page.getByRole('radio', { name: 'Overview' }).check();
+  await expect(page).toHaveURL('/?period=month&view=overview');
+  await expect(page.getByRole('region', { name: 'Sites and backups' })).toBeVisible();
+});
+
+test('opens with the view of last time, and with the one in the address before that', async ({
+  page,
+}) => {
+  const isShown = (name: string) =>
+    expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
+  await open(page, DAYS.good);
+  await isShown('Overview');
+  await expect(page).toHaveURL('/');
+
+  await page.getByRole('radio', { name: 'Timeline' }).check();
+  await page.goto('/?period=week');
+  await isShown('Timeline');
+  await expect(page).toHaveURL('/?period=week&view=timeline');
+
+  await page.goto('/?view=overview');
+  await isShown('Overview');
+  await page.goto('/');
+  await isShown('Overview');
+});
+
+test('opens with Overview when the browser keeps nothing', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('It is not allowed.', 'SecurityError');
+      },
+    });
+  });
+  await open(page, DAYS.good);
+  await expect(page.getByRole('radio', { name: 'Overview' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Timeline' }).check();
+  await expect(page.getByRole('region', { name: 'Room and backups' })).toBeVisible();
+});
+
+test('does not say of a job that it did not run when nobody knows', async ({ page }) => {
+  await answer(page, DAYS.jobs);
+  const old = new Date(NOW.getTime() - 48 * 3_600_000).toISOString();
+  const runs = runsOf().runs?.filter(({ time }) => time < old) ?? [];
+  await page.route('**/api/runs', (route) =>
+    route.fulfill({ json: { trouble: 'unexpected', answeredAt: old, runs } }),
+  );
+  await page.goto(`/${inTimeline}&period=week`);
+  const graph = lane(page, 'Jobs', 'Update bot').locator('summary').getByRole('img');
+  await expect(graph).toHaveAccessibleName(/ran 5 times, not known since 26 Dec 19:42$/);
+  await expect(graph.locator('.ui-lines-gap')).toBeAttached();
+});
+
+test('has every time in Timeline right below the slider', async ({ page }) => {
+  await open(page, DAYS.jobs, {}, inTimeline);
+  await openRows(page);
+  const isIn = (await slider(page).boundingBox()) ?? { x: 0, width: 0 };
+  // The slider reaches 5 px beside the graphs, for its thumb.
+  const [left, right] = [isIn.x + 5, isIn.x + isIn.width - 5];
+  const graphs = page.locator('.ui-lines:not(.ui-lines-apart)');
+  // Three for each server, and one or more for each project, job and site.
+  expect(await graphs.count()).toBeGreaterThan(40);
+  for (const graph of await graphs.all()) {
+    const box = await graph.boundingBox();
+    expect(Math.abs((box?.x ?? 0) - left)).toBeLessThan(1);
+    expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) - right)).toBeLessThan(1);
+  }
+});
+
+test('shows in Timeline each run of a job, in the shape of how it went', async ({ page }) => {
+  await open(page, DAYS.jobs, {}, `${inTimeline}&period=week`);
+  const bot = lane(page, 'Jobs', 'Update bot');
+  const graph = bot.locator('summary').getByRole('img');
+  await expect(graph).toHaveAccessibleName('Update bot, the last 7 days: ran 7 times, 1 failed');
+  await expect(graph.getByTitle('27 Dec 05:42: failed')).toHaveClass(/ui-lines-danger/);
+  await expect(
+    lane(page, 'Jobs', 'Restart of vyoh').getByTitle('28 Dec 09:42: waits for too long'),
+  ).toHaveClass(/ui-lines-warning/);
+
+  await bot.locator('summary').click();
+  await expect(bot.getByRole('link', { name: 'its run' })).toHaveCount(2);
+});
+
+test('opens a group of sites in Timeline, and a site in it', async ({ page }) => {
+  await open(page, DAYS.bad, {}, inTimeline);
+  const region = 'Sites, how fast they answer';
+  const group = lane(page, region, 'Sites and apps').first();
+  await expect(group.locator('summary').getByRole('img')).toHaveAccessibleName(
+    /^Average answer time of Sites and apps, the last 24 hours: \d+ ms, highest \d+ ms, down once$/,
+  );
+  await group.locator('summary').click();
+  const down = lane(page, region, 'artifacts.vyoh.gg').last();
+  await expect(down.locator('summary')).toContainText('down');
+  await down.locator('summary').click();
+  await expect(down.getByText('Down since 19:39: it answered 502')).toBeVisible();
+});
+
+test('shows on the map what runs where, and what is left', async ({ page }) => {
+  await open(page, DAYS.bad, {}, inTimeline);
+  const argus = page.getByRole('region', { name: 'What fits on vyoh-argus' });
+  await expect(argus).toHaveCount(0);
+  await page.locator('summary', { hasText: 'What runs where' }).click();
+  await expect(argus.getByRole('listitem').filter({ hasText: 'Not given out' })).toContainText(
+    '4.8 GB',
+  );
+  await expect(argus.getByTitle('pulse: 135 MB of 512 MB')).toBeVisible();
+  await expect(argus).toContainText('More than half a year left');
+  await expect(page.getByRole('region', { name: 'What fits on vyoh', exact: true })).toContainText(
+    /The smallest: .*Without a limit, so they can use what is not given out: .*ddragon\/web \(12 MB\)/,
+  );
+});
+
 test('says how old everything is when pulse does not answer', async ({ page }) => {
   await open(page, DAYS.away);
 
@@ -677,10 +826,13 @@ test('works by keyboard, and is large enough for a finger', async ({ page, isMob
   await expect(server(page, 'vyoh').getByText('engram-prod/api')).toBeVisible();
 
   if (!isMobile) return;
-  await openRows(page);
-  const targets = page.locator('main a, summary, fieldset label');
-  for (const target of await targets.all()) {
-    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(43.5);
+  for (const search of ['', inTimeline]) {
+    await open(page, DAYS.bad, {}, search);
+    await openRows(page);
+    const targets = page.locator('main a, summary, fieldset label');
+    for (const target of await targets.all()) {
+      expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(43.5);
+    }
   }
 });
 

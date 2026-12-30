@@ -148,7 +148,8 @@ export type View = {
 };
 
 const WORST: Mark[] = ['broken', 'late', 'unknown', 'fine'];
-const worst = (all: Status[]): Status | undefined =>
+/** The one that needs the owner most. */
+export const worst = (all: Status[]): Status | undefined =>
   WORST.flatMap((mark) => all.find((one) => one.mark === mark) ?? [])[0];
 
 export function viewOf(answer: Answer | undefined, ofPage: Doubt | null): View {
