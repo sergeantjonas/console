@@ -1,14 +1,16 @@
 import { expect, test } from 'vitest';
 import {
   aheadOf,
+  averageOfEach,
   firstOf,
   placeOf,
+  runMarksOf,
   sayRoom,
   sayStep,
   ticksOf,
   timelineOf,
 } from '../src/web/numbers.ts';
-import { numbersOf } from './numbers.ts';
+import { numbersOf, runsOf } from './numbers.ts';
 
 const GB = 1024 ** 3;
 const D = 86_400_000;
@@ -59,6 +61,36 @@ test('has the same steps with and without numbers', () => {
   expect(firstOf(time, null)).toBe(144);
   expect(firstOf(time, '2026-12-01T00:00:00Z')).toBe(0);
   expect(placeOf(time, '2026-12-28T18:40:00Z')).toBe(144);
+});
+
+test('gives each run of a job the shape of how it went', () => {
+  const { runs } = runsOf();
+  const time = timelineOf('week', null, now);
+  const statesOf = (source: string, type: string, subject: string) =>
+    runMarksOf(runs, { source, type, subject }, time).map(({ state }) => state);
+
+  const bot = statesOf('update-bot', 'gg.vyoh.update-bot', 'vyoh-updates');
+  expect(bot).toEqual([undefined, 'danger', ...Array(5).fill(undefined)]);
+  // A restart that waits is no failure.
+  expect(statesOf('scripts.vyoh', 'gg.vyoh.restart', 'vyoh').slice(0, 3)).toEqual([
+    'warning',
+    'warning',
+    undefined,
+  ]);
+  expect(statesOf('scripts.vyoh', 'gg.vyoh.restart', 'another')).toEqual([]);
+});
+
+test('takes the average of the sites that answer', () => {
+  expect(
+    averageOfEach(
+      [
+        [10, null, null],
+        [30, 40, null],
+      ],
+      3,
+    ),
+  ).toEqual([20, 40, null]);
+  expect(averageOfEach([], 2)).toEqual([null, null]);
 });
 
 test('puts the days at midnight in Brussels, also when the clock changes', () => {

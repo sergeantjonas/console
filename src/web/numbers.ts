@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { from } from '@vyoh/server/query';
+import type { SignalName } from '../contract/history.ts';
 import {
   type Disks,
   type Graphs,
@@ -12,7 +13,7 @@ import {
 import { bytes, dayName, moment, timeOf, weekday } from './format.ts';
 import type { RoomView } from './model.ts';
 import { midnight } from './strip.ts';
-import { DEPLOY } from './words.ts';
+import { DEPLOY, RESTART } from './words.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -119,6 +120,34 @@ export const marksOf = (runs: Run[] | null, server: string, name: string, time: 
       text: `Deploy ${deployNumber ?? ''}${outcome === 'failed' ? ' failed' : ''}, ${moment(at, new Date(0))}`,
       ...(outcome === 'failed' && { state: 'danger' as const }),
     }));
+
+/** Each run of a job as a mark, in the shape of how it went. */
+export const runMarksOf = (
+  runs: Run[] | null,
+  { source, type, subject }: SignalName,
+  time: Timeline,
+) =>
+  (runs ?? [])
+    .filter((one) => one.source === source && one.type === type && one.subject === subject)
+    .filter((one) => Date.parse(one.time) >= time.from)
+    .map(({ time: at, outcome }) => {
+      // As in its row: a restart that waits is no failure.
+      const isWaiting = outcome === 'failed' && type === RESTART;
+      const word = isWaiting
+        ? 'waits for too long'
+        : { ok: 'fine', skipped: 'skipped', failed: 'failed' }[outcome];
+      return {
+        at: placeOf(time, at),
+        text: `${moment(at, new Date(0))}: ${word}`,
+        ...(outcome === 'failed' && {
+          state: isWaiting ? ('warning' as const) : ('danger' as const),
+        }),
+      };
+    });
+
+/** What several sites answer on average, without those that do not answer. */
+export const averageOfEach = (lists: Values[], count: number): Values =>
+  Array.from({ length: count }, (_, at) => averageOf(lists.map((list) => list[at] ?? null)));
 
 /** Of a month, and as long again to come. */
 export const timelineOfDisks = (disks: Disks): Timeline => ({

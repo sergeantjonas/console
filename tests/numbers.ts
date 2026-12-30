@@ -222,12 +222,35 @@ export function runsOf(told: Told = {}): RunsAnswer {
         ),
       ),
   );
+  // One of each shape: a bot that failed twice, and a restart that waits.
+  const jobs = Array.from({ length: 28 }, (_, night) => night).flatMap((night) => [
+    run(
+      {
+        source: 'update-bot',
+        type: 'gg.vyoh.update-bot',
+        subject: 'vyoh-updates',
+        outcome: night === 1 || night === 9 ? 'failed' : 'ok',
+      },
+      14 * HOUR + night * DAY,
+    ),
+    run(
+      {
+        source: 'scripts.vyoh',
+        type: 'gg.vyoh.restart',
+        subject: 'vyoh',
+        outcome: night < 2 ? 'failed' : 'ok',
+      },
+      10 * HOUR + night * DAY,
+    ),
+  ]);
   return {
     trouble: told.trouble ?? null,
     answeredAt: answeredAt(told),
     runs: told.isEmpty
       ? null
-      : [...deploys, ...nights].toSorted((one, other) => other.time.localeCompare(one.time)),
+      : [...deploys, ...nights, ...jobs].toSorted((one, other) =>
+          other.time.localeCompare(one.time),
+        ),
   };
 }
 

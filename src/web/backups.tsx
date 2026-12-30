@@ -22,25 +22,21 @@ const factOf = ({ time, outcome, text, databases }: Run): Fact => ({
   data: databases ? { databases } : {},
 });
 
-/** The nights of each server. What was in each, and where it went, is in its row under "Jobs". */
-export function Backups({
-  jobs,
-  runs,
-  answeredAt,
-  isAway,
-  gaps,
-  now,
-}: {
+type OfNights = {
   jobs: JobView[];
   runs: Run[] | null;
   /** When pulse gave the runs. A night after that is not known, and not missing. */
   answeredAt: string | null;
-  isAway: boolean;
   gaps: Sites['gaps'];
   now: Date;
-}) {
-  const nightly = jobs.filter(({ name }) => name?.type === BACKUPS);
-  if (nightly.length === 0) return null;
+};
+
+export const nightlyOf = (jobs: JobView[]) => jobs.filter(({ name }) => name?.type === BACKUPS);
+
+/** The nights of each server. What was in each, and where it went, is in its row under "Jobs". */
+export function Backups({ isAway, ...rest }: OfNights & { isAway: boolean }) {
+  const { jobs, answeredAt, now } = rest;
+  if (nightlyOf(jobs).length === 0) return null;
   return (
     <section
       aria-label="Backups"
@@ -56,49 +52,58 @@ export function Backups({
         </span>
       </div>
       <div className="grid gap-5 px-3.5 py-3 sm:grid-cols-2 sm:px-4">
-        {nightly.map(({ key, name, status, isLate }) => {
-          const facts = (runs ?? [])
-            .filter(
-              ({ source, type, subject }) =>
-                source === name?.source && type === BACKUPS && subject === name.subject,
-            )
-            .map(factOf);
-          const [newest] = facts;
-          return (
-            <div key={key} className="min-w-0">
-              <p className="mb-1.5 flex flex-wrap items-center gap-x-2">
-                <Shape mark={status.mark} className="size-2.5" />
-                <span>{name?.subject}</span>
-                {status.mark !== 'fine' && <Word status={status} />}
-                {newest && (
-                  <span className="ml-auto text-muted-foreground">
-                    {newest.outcome === 'ok' && (
-                      <>
-                        <Figure className="text-foreground">
-                          {size(bytesOf(copiesIn(newest)), en)}
-                        </Figure>
-                        ,{' '}
-                      </>
-                    )}
-                    <Figure>{moment(newest.time, now)}</Figure>
-                  </span>
-                )}
-              </p>
-              {runs ? (
-                <NightBars
-                  facts={facts}
-                  gaps={gaps}
-                  isLate={isLate}
-                  nights={NIGHTS}
-                  now={new Date(answeredAt ?? now)}
-                />
-              ) : (
-                <p className="text-muted-foreground">Its nights did not come.</p>
-              )}
-            </div>
-          );
-        })}
+        <NightsOfEach {...rest} />
       </div>
     </section>
   );
 }
+
+/** One for each server, with only its name when a heading says what they are. */
+export const NightsOfEach = ({
+  jobs,
+  runs,
+  answeredAt,
+  gaps,
+  now,
+  isAlone = false,
+}: OfNights & { isAlone?: boolean }) =>
+  nightlyOf(jobs).map(({ key, name, title, status, isLate }) => {
+    const facts = (runs ?? [])
+      .filter(
+        ({ source, type, subject }) =>
+          source === name?.source && type === BACKUPS && subject === name.subject,
+      )
+      .map(factOf);
+    const [newest] = facts;
+    return (
+      <div key={key} className="min-w-0">
+        <p className="mb-1.5 flex flex-wrap items-center gap-x-2">
+          <Shape mark={status.mark} className="size-2.5" />
+          <span>{isAlone ? title : name?.subject}</span>
+          {status.mark !== 'fine' && <Word status={status} />}
+          {newest && (
+            <span className="ml-auto text-muted-foreground">
+              {newest.outcome === 'ok' && (
+                <>
+                  <Figure className="text-foreground">{size(bytesOf(copiesIn(newest)), en)}</Figure>
+                  ,{' '}
+                </>
+              )}
+              <Figure>{moment(newest.time, now)}</Figure>
+            </span>
+          )}
+        </p>
+        {runs ? (
+          <NightBars
+            facts={facts}
+            gaps={gaps}
+            isLate={isLate}
+            nights={NIGHTS}
+            now={new Date(answeredAt ?? now)}
+          />
+        ) : (
+          <p className="text-muted-foreground">Its nights did not come.</p>
+        )}
+      </div>
+    );
+  });

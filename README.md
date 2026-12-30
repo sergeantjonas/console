@@ -48,8 +48,11 @@ The page asks its own server every 15 seconds, and that server asks
 browser. The server also asks once a minute without a visitor, and keeps the last answer in
 its memory. There is no database.
 
-From top to bottom: what needs the owner, the moment that all graphs share, the servers, the
-projects with their memory, the sites with the backups, and the jobs. The plan is in
+There are two views. **Overview** says how everything is now: what needs the owner, the moment
+that all graphs share, the servers, the projects with their memory, the sites with the backups,
+and the jobs. **Timeline** says what happened when: the same on one line of time below the
+slider, with each run of a job as a dot. Above the clock are the disks and the backups, with days
+of their own, and at the bottom a map of what still fits. The plan is in
 [`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md) of the
 platform repo.
 
@@ -65,7 +68,13 @@ platform repo.
   or month every 10 minutes, and only while it is in view.
 - **When the numbers over time do not answer,** one line below the slider says so. Memory and disk
   of now come from the state, and deploys, outages and nights from pulse itself, so they stay.
-- **A day, week or month** is in the address, as in `?period=week`. Without it, it is a day.
+- **The view and the period** are in the address, as in `?view=timeline&period=week`. Without a
+  period it is a day. Without a view it is the one of last time in that browser
+  (`src/web/view.ts`), and Overview the first time.
+- **A row of Timeline** has the columns of `src/web/lane.tsx`, as the slider has, so that the same
+  moment stands below itself. A project, a job and a site open to the same in both views.
+- **The map** divides the memory of a server by the limits of what runs there, because these say
+  what still fits (`src/web/map.ts`). What has no limit has no size, and is named below it.
 - **The words at the graph of a disk** follow from what pulse found: rough without a problem, and
   exact with one (`sayRoom` in `src/web/numbers.ts`).
 - **The memory of one container** is asked only while a problem with it is open. The server

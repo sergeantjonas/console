@@ -2,12 +2,23 @@ import { Disclosure } from '@vyoh/ui/disclosure';
 import { Icon } from '@vyoh/ui/icon';
 import { clapperboardIcon, globeIcon, type IconPath, plugIcon } from '@vyoh/ui/icons';
 import { Lines } from '@vyoh/ui/lines';
-import { memo, type ReactNode, useMemo } from 'react';
+import { memo, type ReactNode, useMemo, useState } from 'react';
 import type { Graphs, Latest } from '../contract/numbers.ts';
 import { duration, moment } from './format.ts';
 import { At } from './graphs.tsx';
-import type { SiteGroup, SiteView } from './model.ts';
-import { firstOf, highestOf, lastOf, NOTHING, PERIODS, placeOf, type Timeline } from './numbers.ts';
+import { LANE, LANE_BODY, LANE_OPENS, LANE_SIDE, LANE_TIME, Lanes } from './lane.tsx';
+import { type SiteGroup, type SiteView, worst } from './model.ts';
+import {
+  averageOf,
+  averageOfEach,
+  firstOf,
+  highestOf,
+  lastOf,
+  NOTHING,
+  PERIODS,
+  placeOf,
+  type Timeline,
+} from './numbers.ts';
 import { Figure, OutLink, Shape, Word } from './parts.tsx';
 import type { Strip } from './strip.ts';
 import { Lasting } from './times.tsx';
@@ -84,19 +95,21 @@ export function Sites({
           {some.map((group) => (
             <Group key={group.id} group={group} {...rest} />
           ))}
-          {at === 0 && (!groups || groups.length === 0) && (
-            <p className="text-muted-foreground">
-              {groups
-                ? 'Pulse checks no site yet.'
-                : 'The sites are not known: there is no answer about them.'}
-            </p>
-          )}
+          {at === 0 && (!groups || groups.length === 0) && <NoSites areKnown={groups !== null} />}
           {at === 1 && backups}
         </div>
       ))}
     </div>
   );
 }
+
+const NoSites = ({ areKnown }: { areKnown: boolean }) => (
+  <p className="text-muted-foreground">
+    {areKnown
+      ? 'Pulse checks no site yet.'
+      : 'The sites are not known: there is no answer about them.'}
+  </p>
+);
 
 /** By the `id` that pulse gives a group. One that is not here gets none. */
 const KINDS = new Map<string, IconPath>([
@@ -113,9 +126,6 @@ function Group({
   now,
 }: OfGraphs & { group: SiteGroup }) {
   const kind = KINDS.get(id);
-  const fine = sites.filter(({ status }) => status.mark === 'fine').length;
-  const isKnown = sites.some(({ status }) => status.mark !== 'unknown');
-  const count = fine === sites.length ? `all ${fine} fine` : `${fine} of ${sites.length} fine`;
   return (
     <section aria-label={name} className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex items-baseline justify-between border-b border-border px-3.5 py-2 sm:px-4">
@@ -123,9 +133,7 @@ function Group({
           {kind && <Icon of={kind} className="mr-1.5 text-muted-foreground" />}
           {name}
         </h3>
-        <span className="text-[0.8125rem] text-muted-foreground">
-          {isKnown ? count : 'not known'}
-        </span>
+        <span className="text-[0.8125rem] text-muted-foreground">{countOf(sites)}</span>
       </div>
       <ul className="divide-y divide-border">
         {sites.map((site) => (
@@ -146,6 +154,127 @@ function Group({
   );
 }
 
+function countOf(sites: SiteView[]): string {
+  if (sites.every(({ status }) => status.mark === 'unknown')) return 'not known';
+  const fine = sites.filter(({ status }) => status.mark === 'fine').length;
+  return fine === sites.length ? `all ${fine} fine` : `${fine} of ${sites.length} fine`;
+}
+
+/** In Timeline: a row for each group, and its sites in it. */
+export function SiteLanes({ groups, ...rest }: OfGraphs & { groups: SiteGroup[] | null }) {
+  if (!groups || groups.length === 0) return <NoSites areKnown={groups !== null} />;
+  return (
+    <Lanes>
+      {groups.map((group) => (
+        <GroupLane key={group.id} group={group} {...rest} />
+      ))}
+    </Lanes>
+  );
+}
+
+function GroupLane({ group, graphs, latest, time, now }: OfGraphs & { group: SiteGroup }) {
+  const { id, name, sites } = group;
+  // Its sites are drawn only for who opens it.
+  const [isOpen, setOpen] = useState(false);
+  const drawn = useDrawnOfGroup(group, graphs, time);
+  const kind = KINDS.get(id);
+  const mark = worst(sites.map(({ status }) => status))?.mark ?? 'unknown';
+  const isOld = sites.every(({ status }) => status.mark === 'unknown');
+  // One that is down gave its last answer before that.
+  const answers = sites
+    .filter(({ status }) => status.mark !== 'broken')
+    .map(({ address }) => latest?.sites.find((one) => one.address === address)?.answerMs ?? null);
+  const falls = drawn.spans.length;
+  return (
+    <li>
+      <Disclosure
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        className="[&>div]:p-0 [&>summary]:px-2"
+        summary={
+          <span className={LANE}>
+            <Shape mark={mark} />
+            <span className="min-w-0">
+              {kind && <Icon of={kind} className="mr-1.5 text-muted-foreground" />}
+              {name} <span className="inline-block text-muted-foreground">{countOf(sites)}</span>
+            </span>
+            <Lines {...drawn} className={`h-9 ${LANE_TIME} ${isOld ? 'opacity-50' : ''}`} />
+            <span className={LANE_SIDE}>
+              <Figure className={isOld ? 'text-muted-foreground' : ''}>
+                <At values={drawn.lines[0].values} now={averageOf(answers)} say={inMs} />
+              </Figure>
+              <span className="block text-xs text-muted-foreground">
+                {falls > 0 ? `down ${times(falls)}` : !isOld && 'never down'}
+              </span>
+            </span>
+          </span>
+        }
+      >
+        {isOpen && (
+          <ul aria-label={name} className="pb-2">
+            {sites.map((site) => (
+              <li key={site.address}>
+                <Site
+                  site={site}
+                  numbers={graphs?.sites.find(({ address }) => address === site.address)}
+                  answerMs={
+                    latest?.sites.find(({ address }) => address === site.address)?.answerMs ?? null
+                  }
+                  time={time}
+                  now={now}
+                  isLane
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Disclosure>
+    </li>
+  );
+}
+
+/** The outages as they stand in a graph, the ones from before it left out. */
+const spansOf = (outages: SiteView['outages'], time: Timeline, whose = '') =>
+  outages
+    .filter(({ until }) => !until || Date.parse(until) > time.from)
+    .map(({ from, until }) => ({
+      from: placeOf(time, from),
+      until: until ? placeOf(time, until) : time.count + 1,
+      text: `${whose}${
+        until
+          ? `Down for ${duration(Date.parse(until) - Date.parse(from))}, ${moment(from, new Date(0))}`
+          : `Down since ${moment(from, new Date(0))}`
+      }`,
+    }));
+
+/** What its sites answer on average, and every outage of one of them. */
+function useDrawnOfGroup({ name, sites }: SiteGroup, graphs: Graphs | null, time: Timeline) {
+  // The list is new with every state, so only what is in it may draw the graph again.
+  const told = JSON.stringify(sites.map(({ address, outages }) => ({ address, outages })));
+  return useMemo(() => {
+    const its: Pick<SiteView, 'address' | 'outages'>[] = JSON.parse(told);
+    const all = its.flatMap(
+      ({ address }) => graphs?.sites.find((one) => one.address === address) ?? [],
+    );
+    const values = averageOfEach(
+      all.map(({ answerMs }) => answerMs),
+      time.count,
+    );
+    const [last, top] = [lastOf(values), highestOf(values)];
+    const spans = its.flatMap(({ address, outages }) => spansOf(outages, time, `${address}: `));
+    const text =
+      last === null || top === null ? 'no numbers' : `${inMs(last)}, highest ${inMs(top)}`;
+    const fell = spans.length === 0 ? 'never down' : `down ${times(spans.length)}`;
+    return {
+      label: `Average answer time of ${name}, ${PERIODS[time.period].words}: ${text}, ${fell}`,
+      lines: [{ values }] as const,
+      max: Math.max(MOST_MS, top ?? 0),
+      first: firstOf(time, all.flatMap(({ since }) => since ?? []).toSorted()[0]),
+      after: 1,
+      spans,
+    };
+  }, [name, told, graphs, time]);
+}
+
 /** What the graph of a site gets, made again only for other numbers and outages. */
 function useDrawn(
   address: string,
@@ -156,15 +285,7 @@ function useDrawn(
   return useMemo(() => {
     const values = numbers?.answerMs ?? NOTHING[time.period];
     const [last, top] = [lastOf(values), highestOf(values)];
-    const spans = outages
-      .filter(({ until }) => !until || Date.parse(until) > time.from)
-      .map(({ from, until }) => ({
-        from: placeOf(time, from),
-        until: until ? placeOf(time, until) : time.count + 1,
-        text: until
-          ? `Down for ${duration(Date.parse(until) - Date.parse(from))}, ${moment(from, new Date(0))}`
-          : `Down since ${moment(from, new Date(0))}`,
-      }));
+    const spans = spansOf(outages, time);
     const text =
       last === null || top === null ? 'no numbers' : `${inMs(last)}, highest ${inMs(top)}`;
     const fell = spans.length === 0 ? 'never down' : `down ${times(spans.length)}`;
@@ -185,12 +306,14 @@ function Site({
   answerMs,
   time,
   now,
+  isLane = false,
 }: {
   site: SiteView;
   numbers: Graphs['sites'][number] | undefined;
   answerMs: number | null;
   time: Timeline;
   now: Date;
+  isLane?: boolean;
 }) {
   const {
     address,
@@ -211,9 +334,19 @@ function Site({
   const isOld = status.mark === 'unknown';
   return (
     <Disclosure
-      className="[&>div]:pr-3.5 [&>div]:pl-[2.25rem] [&>summary]:px-3.5 sm:[&>div]:pr-4 sm:[&>div]:pl-[2.5rem] sm:[&>summary]:px-4"
+      className={
+        isLane
+          ? LANE_OPENS
+          : '[&>div]:pr-3.5 [&>div]:pl-[2.25rem] [&>summary]:px-3.5 sm:[&>div]:pr-4 sm:[&>div]:pl-[2.5rem] sm:[&>summary]:px-4'
+      }
       summary={
-        <span className="grid min-w-0 flex-1 grid-cols-[0.625rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 sm:grid-cols-[0.625rem_minmax(0,1fr)_minmax(0,1fr)_4rem]">
+        <span
+          className={
+            isLane
+              ? LANE
+              : 'grid min-w-0 flex-1 grid-cols-[0.625rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 sm:grid-cols-[0.625rem_minmax(0,1fr)_minmax(0,1fr)_4rem]'
+          }
+        >
           <Shape mark={status.mark} className="size-2.5" />
           <span className="truncate">
             {address.replace(/\.vyoh\.gg$/, '')}
@@ -228,10 +361,10 @@ function Site({
           </span>
           <Lines
             {...drawn}
-            className={`h-6 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 ${isOld ? 'opacity-50' : ''}`}
+            className={`h-6 ${isLane ? LANE_TIME : 'max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2'} ${isOld ? 'opacity-50' : ''}`}
           />
           <Figure
-            className={`text-right whitespace-nowrap max-sm:col-start-3 max-sm:row-start-1 ${isOld ? 'text-muted-foreground' : ''}`}
+            className={`whitespace-nowrap ${isLane ? LANE_SIDE : 'text-right max-sm:col-start-3 max-sm:row-start-1'} ${isOld ? 'text-muted-foreground' : ''}`}
           >
             <At
               values={drawn.lines[0].values}
@@ -242,7 +375,7 @@ function Site({
         </span>
       }
     >
-      <div className="flex flex-col gap-2 text-muted-foreground">
+      <div className={`flex flex-col gap-2 text-muted-foreground ${isLane ? LANE_BODY : ''}`}>
         <div>
           <StripOf strip={strip} />
           <p className="mt-1 flex justify-between gap-x-4 text-xs">

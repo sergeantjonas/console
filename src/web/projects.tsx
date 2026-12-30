@@ -6,6 +6,7 @@ import type { Sites } from '../contract/sites.ts';
 import { bytes, moment, percent } from './format.ts';
 import { At } from './graphs.tsx';
 import { Deploys, Nights, Titled } from './history.tsx';
+import { LANE, LANE_BODY, LANE_OPENS, LANE_SIDE, LANE_TIME } from './lane.tsx';
 import type { ContainerView, ProjectView } from './model.ts';
 import {
   firstOf,
@@ -23,6 +24,9 @@ import { Lasting } from './times.tsx';
 const short = (commit: string) => commit.slice(0, 7);
 const size = (value: number) => bytes(value).join(' ');
 
+const ROW =
+  '[&>div]:pr-3.5 [&>div]:pl-[2.25rem] [&>summary]:px-3.5 [&>summary]:py-2 sm:[&>div]:pr-4 sm:[&>div]:pl-[2.5rem] sm:[&>summary]:px-4';
+
 export function Project({
   project,
   numbers,
@@ -32,6 +36,7 @@ export function Project({
   time,
   gaps,
   now,
+  isLane = false,
 }: {
   project: ProjectView;
   numbers: Graphs['projects'][number] | undefined;
@@ -42,6 +47,8 @@ export function Project({
   time: Timeline;
   gaps: Sites['gaps'];
   now: Date;
+  /** In Timeline its graph stands below the slider. */
+  isLane?: boolean;
 }) {
   // The history is asked only for who opens the row.
   const [isOpen, setOpen] = useState(false);
@@ -49,6 +56,13 @@ export function Project({
   const isOld = status.mark === 'unknown';
   const { used, limit, whole } = memoryOf(containers);
   const { memory, processor } = useDrawn(project, numbers, runs, areRunsAway, limit, time);
+  const processorNow = (
+    <At
+      values={numbers?.processor ?? NOTHING[time.period]}
+      now={latest?.processor ?? null}
+      say={percent}
+    />
+  );
   // Fine goes without saying, and so does unknown when the whole row is.
   const siteMark = site === null ? null : site === 'unknown' ? 'unknown' : site.status.mark;
   const saysSite = siteMark !== 'fine' && !(isOld && siteMark === 'unknown');
@@ -57,9 +71,15 @@ export function Project({
     <li>
       <Disclosure
         onToggle={(event) => setOpen(event.currentTarget.open)}
-        className="[&>div]:pr-3.5 [&>div]:pl-[2.25rem] [&>summary]:px-3.5 [&>summary]:py-2 sm:[&>div]:pr-4 sm:[&>div]:pl-[2.5rem] sm:[&>summary]:px-4"
+        className={isLane ? LANE_OPENS : ROW}
         summary={
-          <span className="grid min-w-0 flex-1 grid-cols-[0.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 md:grid-cols-[0.75rem_minmax(0,17rem)_minmax(0,1fr)_6rem] md:gap-x-4">
+          <span
+            className={
+              isLane
+                ? LANE
+                : 'grid min-w-0 flex-1 grid-cols-[0.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 md:grid-cols-[0.75rem_minmax(0,17rem)_minmax(0,1fr)_6rem] md:gap-x-4'
+            }
+          >
             <Shape mark={status.mark} className="mt-1 size-3 self-start" />
             <span className="min-w-0 break-words">
               <span className="font-medium">{name}</span> <Word status={status} />
@@ -92,9 +112,9 @@ export function Project({
             </span>
             <Lines
               {...memory}
-              className={`h-9 max-md:col-span-2 max-md:col-start-2 max-md:row-start-2 ${pale}`}
+              className={`h-9 ${isLane ? LANE_TIME : 'max-md:col-span-2 max-md:col-start-2 max-md:row-start-2'} ${pale}`}
             />
-            <span className="text-right max-md:col-start-3 max-md:row-start-1 max-md:self-start">
+            <span className={LANE_SIDE}>
               <Figure className={isOld ? 'text-muted-foreground' : ''}>
                 <At
                   values={numbers?.memoryUsedBytes ?? NOTHING[time.period]}
@@ -109,22 +129,29 @@ export function Project({
           </span>
         }
       >
-        {isOpen && (
+        {isOpen && isLane && (
+          <div className={`mb-4 ${LANE}`}>
+            <span className="min-w-0 text-muted-foreground max-md:col-span-2 md:col-start-2">
+              Processor, of all of {server}
+            </span>
+            <Lines {...processor} className={`${LANE_TIME} ${pale}`} />
+            <Figure className={`${LANE_SIDE} ${isOld ? 'text-muted-foreground' : ''}`}>
+              {processorNow}
+            </Figure>
+          </div>
+        )}
+        {isOpen && !isLane && (
           <div className="mb-5 max-w-3xl">
             <p className="mb-1 flex justify-between gap-2">
               <span className="text-muted-foreground">Processor, of all of {server}</span>
-              <Figure className={isOld ? 'text-muted-foreground' : ''}>
-                <At
-                  values={numbers?.processor ?? NOTHING[time.period]}
-                  now={latest?.processor ?? null}
-                  say={percent}
-                />
-              </Figure>
+              <Figure className={isOld ? 'text-muted-foreground' : ''}>{processorNow}</Figure>
             </p>
             <Lines {...processor} className={pale} />
           </div>
         )}
-        <div className="grid items-start gap-x-10 gap-y-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div
+          className={`grid items-start gap-x-10 gap-y-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] ${isLane ? LANE_BODY : ''}`}
+        >
           {project.deploys ? (
             <Titled title={`Last deploys of ${name}`}>
               {isOpen && <Deploys name={project.deploys} now={now} />}

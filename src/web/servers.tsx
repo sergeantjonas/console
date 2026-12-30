@@ -13,6 +13,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import type { Disks, Graphs, Latest } from '../contract/numbers.ts';
 import { bytes, moment, percent, rate } from './format.ts';
 import { At, Axis, DiskGraph, LARGE, Room } from './graphs.tsx';
+import { Lane, Lanes } from './lane.tsx';
 import type { ServerView } from './model.ts';
 import {
   averageOf,
@@ -47,8 +48,8 @@ export function Server({
   now: Date;
   isLost: boolean;
 }) {
-  const { name, status, heardAt, disk, memory, room, others } = server;
-  const isOld = isLost || status.mark === 'late' || status.mark === 'unknown';
+  const { name, disk, memory, room, others } = server;
+  const isOld = isOldOf(server, isLost);
   const memoryOfOthers = others.reduce((sum, one) => sum + (one.memory ?? 0), 0);
   const drawn = useDrawn(name, numbers, memory?.total ?? null, time);
   const { processor, network } = drawn;
@@ -57,26 +58,7 @@ export function Server({
   return (
     <article aria-label={name} className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4 sm:px-4">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <Shape mark={status.mark} />
-          <h3 className="font-medium">{name}</h3>
-          <Word status={status} />
-          <span className="ml-auto text-muted-foreground">
-            {heardAt ? (
-              <>
-                heard <Lasting since={heardAt} /> ago
-              </>
-            ) : (
-              'never heard'
-            )}
-          </span>
-        </div>
-        {isOld && heardAt && (
-          <p className="text-[0.8125rem] text-muted-foreground">
-            {isLost ? 'Not known now.' : `Nothing since ${moment(heardAt, now)}.`} These are the
-            last numbers.
-          </p>
-        )}
+        <Head server={server} now={now} isLost={isLost} />
         <div className="grid grid-cols-2 gap-x-4 gap-y-4 min-[60rem]:gap-x-7 min-[60rem]:gap-y-6">
           <Tile
             icon={cpuIcon}
@@ -167,11 +149,172 @@ export function Server({
       )}
       <AsTable server={server} numbers={numbers} latest={latest} time={time} />
       <p className="border-t border-border px-3.5 py-2 sm:px-4 pointer-coarse:py-0">
-        <OutLink href={`https://logs.vyoh.gg/d/servers?var-server=${encodeURIComponent(name)}`}>
-          {`${name} in Grafana`}
-        </OutLink>
+        <InGrafana name={name} />
       </p>
     </article>
+  );
+}
+
+const isOldOf = ({ status }: ServerView, isLost: boolean) =>
+  isLost || status.mark === 'late' || status.mark === 'unknown';
+
+const InGrafana = ({ name }: { name: string }) => (
+  <OutLink href={`https://logs.vyoh.gg/d/servers?var-server=${encodeURIComponent(name)}`}>
+    {`${name} in Grafana`}
+  </OutLink>
+);
+
+/** How it is, and when it was last heard. */
+function Head({
+  server,
+  now,
+  isLost,
+  children,
+}: {
+  server: ServerView;
+  now: Date;
+  isLost: boolean;
+  children?: ReactNode;
+}) {
+  const { name, status, heardAt } = server;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        <Shape mark={status.mark} />
+        <h3 className="font-medium">{name}</h3>
+        <Word status={status} />
+        {children}
+        <span className="ml-auto text-muted-foreground">
+          {heardAt ? (
+            <>
+              heard <Lasting since={heardAt} /> ago
+            </>
+          ) : (
+            'never heard'
+          )}
+        </span>
+      </div>
+      {isOldOf(server, isLost) && heardAt && (
+        <p className="text-[0.8125rem] text-muted-foreground">
+          {isLost ? 'Not known now.' : `Nothing since ${moment(heardAt, now)}.`} These are the last
+          numbers.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** In Timeline: its three graphs on the shared time. Its disk has days of its own. */
+export function ServerLanes({
+  server,
+  numbers,
+  latest,
+  time,
+  now,
+  isLost,
+}: Omit<OfNetwork, 'isStacked'> & { server: ServerView; now: Date; isLost: boolean }) {
+  const { name, memory } = server;
+  const isOld = isOldOf(server, isLost);
+  const drawn = useDrawn(name, numbers, memory?.total ?? null, time);
+  const nothing = NOTHING[time.period];
+  const graph = `h-14 bg-card min-[60rem]:h-16 ${isOld ? 'opacity-50' : ''}`;
+  const side = (figure: ReactNode, note: ReactNode) => (
+    <>
+      <Figure className={isOld ? 'text-muted-foreground' : ''}>{figure}</Figure>
+      <span className="block text-xs text-muted-foreground">{note}</span>
+    </>
+  );
+  const highest = (value: number | null, say: (value: number) => string) =>
+    value !== null && `highest ${say(value)}`;
+  const icon = (of: IconPath) => <Icon of={of} className="text-muted-foreground" />;
+  return (
+    <article aria-label={name} className="flex flex-col gap-1">
+      <Head server={server} now={now} isLost={isLost}>
+        <InGrafana name={name} />
+      </Head>
+      <Lanes>
+        <Lane
+          mark={icon(cpuIcon)}
+          name="Processor"
+          side={side(
+            <At
+              values={numbers?.processor ?? nothing}
+              now={latest?.processor ?? null}
+              say={percent}
+            />,
+            highest(drawn.processor.highest, percent),
+          )}
+        >
+          <Lines {...drawn.processor.graph} className={graph} />
+        </Lane>
+        <Lane
+          mark={icon(memoryStickIcon)}
+          name="Memory"
+          side={side(
+            <At
+              values={numbers?.memoryUsedBytes ?? nothing}
+              now={memory?.used ?? null}
+              say={size}
+            />,
+            memory ? `of ${size(memory.total)}` : 'not reported',
+          )}
+        >
+          <Lines {...drawn.memory.graph} className={graph} />
+        </Lane>
+        <Lane
+          mark={icon(arrowDownUpIcon)}
+          name={
+            <span className="flex flex-wrap gap-x-3">
+              Network
+              <span className="flex gap-3 text-xs text-muted-foreground">
+                <Key className="bg-chart-1">in</Key>
+                <Key className="bg-chart-2">out</Key>
+              </span>
+            </span>
+          }
+          side={side(
+            <Traffic numbers={numbers} latest={latest} time={time} isStacked />,
+            highest(drawn.network.highest, (value) => rate(value).join(' ')),
+          )}
+        >
+          <Lines {...drawn.network.graph} className={graph} />
+        </Lane>
+      </Lanes>
+    </article>
+  );
+}
+
+/** In Timeline: its disk, which has 30 days and the 30 to come whatever the clock shows. */
+export function DiskOf({
+  server,
+  disks,
+  now,
+  isLost,
+}: {
+  server: ServerView;
+  disks: Disks | null;
+  now: Date;
+  isLost: boolean;
+}) {
+  const { name, disk, room } = server;
+  const isOld = isOldOf(server, isLost);
+  return (
+    <Tile
+      icon={hardDriveIcon}
+      title={`Disk of ${name}`}
+      className={isOld ? 'text-muted-foreground' : ''}
+      figure={disk ? size(disk.used) : '–'}
+      foot={
+        <>
+          <span>
+            <Room room={room} now={now} isLost={isOld} />
+          </span>
+          <span>{disk ? `of ${size(disk.total)}` : 'not reported'}</span>
+        </>
+      }
+    >
+      <DiskGraph server={server} disks={disks} now={now} isOld={isOld} />
+    </Tile>
   );
 }
 
@@ -296,9 +439,11 @@ type OfNetwork = {
   numbers: Graphs['servers'][number] | undefined;
   latest: Latest['servers'][number] | undefined;
   time: Timeline;
+  /** Below each other, where there is little room beside the graph. */
+  isStacked?: boolean;
 };
 /** In and out, each with its unit, because one is often a thousand times the other. */
-function Traffic({ numbers, latest, time }: OfNetwork) {
+function Traffic({ numbers, latest, time, isStacked = false }: OfNetwork) {
   const nothing = NOTHING[time.period];
   const say = (value: number) => rate(value).join(' ');
   return (
@@ -309,7 +454,8 @@ function Traffic({ numbers, latest, time }: OfNetwork) {
         now={latest?.receivedBytesPerSecond ?? null}
         say={say}
       />
-      <span className="text-muted-foreground"> / </span>
+      <span className={`text-muted-foreground ${isStacked ? 'md:hidden' : ''}`}> / </span>
+      {isStacked && <br className="max-md:hidden" />}
       <span className="sr-only">out </span>
       <At
         values={numbers?.sentBytesPerSecond ?? nothing}

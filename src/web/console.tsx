@@ -1,22 +1,20 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { ask } from '@vyoh/server/page';
+import { Choice } from '@vyoh/ui/choice';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Moments } from '@vyoh/ui/moment';
 import { useEffect, useMemo, useState } from 'react';
 import { answerSchema } from '../contract/state.ts';
-import { Backups } from './backups.tsx';
 import { Clock } from './clock.tsx';
 import { moment } from './format.ts';
-import { Job } from './jobs.tsx';
 import { viewOf } from './model.ts';
 import { Needs } from './needs.tsx';
 import { nowQuery, numbersQuery, runsQuery, timelineOf } from './numbers.ts';
-import { Section } from './parts.tsx';
-import { Project } from './projects.tsx';
-import { Server } from './servers.tsx';
-import { Sites } from './sites.tsx';
+import { type OfView, Overview } from './overview.tsx';
+import { Timeline } from './timeline.tsx';
 import { setClockOfServer } from './times.tsx';
+import { VIEWS } from './view.ts';
 
 /** Pulse works it out as often. */
 const EVERY_MS = 15_000;
@@ -84,12 +82,13 @@ const page = getRouteApi('/');
 
 export function ConsolePage() {
   const { data, dataUpdatedAt, isError, isPending } = useQuery(stateQuery);
-  const { period = 'day' } = page.useSearch();
+  const search = page.useSearch();
+  const { view: viewName = 'overview', period = 'day' } = search;
+  const isTimeline = viewName === 'timeline';
   const navigate = page.useNavigate();
   const numbers = useQuery(numbersQuery(period));
   const latestAnswer = useQuery(nowQuery);
   const runsAnswer = useQuery(runsQuery);
-  const runs = runsAnswer.data?.runs ?? null;
   const areRunsAway = runsAnswer.isError || Boolean(runsAnswer.data?.trouble);
   const silence = useSilence(dataUpdatedAt);
   const own = isError ? 'no-console' : silence;
@@ -110,13 +109,61 @@ export function ConsolePage() {
   const { from, step, count } = timelineOf(shown, graphs, now);
   const time = useMemo(() => ({ period: shown, from, step, count }), [shown, from, step, count]);
   const sinces = (graphs?.servers ?? []).flatMap(({ since }) => since ?? []).toSorted();
-  const jobs = [view.jobs.slice(0, Math.ceil(view.jobs.length / 2))];
-  if (view.jobs.length > 1) jobs.push(view.jobs.slice(Math.ceil(view.jobs.length / 2)));
+  const clock = (
+    <Clock
+      time={time}
+      period={period}
+      onPeriod={(chosen) =>
+        navigate({
+          // A day is what the address leaves out.
+          search: { ...search, period: chosen === 'day' ? undefined : chosen },
+          replace: true,
+          resetScroll: false,
+        })
+      }
+      hasLanes={isTimeline}
+      isEmpty={!graphs}
+      note={noteOf({
+        isAway: isAway && !isLost,
+        answeredAt: graphs && (numbers.data?.answeredAt ?? null),
+        hasGraphs: graphs !== null,
+        hasDisks: disks !== null || isLost,
+        since: sinces[0] && Date.parse(sinces[0]) > from ? sinces[0] : null,
+        now,
+      })}
+    />
+  );
+  const parts: OfView = {
+    clock,
+    view,
+    graphs,
+    latest,
+    disks,
+    time,
+    now,
+    isLost,
+    runs: runsAnswer.data?.runs ?? null,
+    runsAt: runsAnswer.data?.answeredAt ?? null,
+    areRunsAway,
+  };
   return (
     <div className="mx-auto flex max-w-[92rem] flex-col gap-6 px-4 pt-3 pb-16 text-sm sm:px-8 sm:pt-5">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
         <p className="font-medium">console</p>
-        <ModeSwitch />
+        <Choice
+          label="View"
+          options={VIEWS}
+          value={viewName}
+          onChange={(chosen) =>
+            navigate({
+              search: { ...search, view: chosen },
+              replace: true,
+              resetScroll: false,
+            })
+          }
+          className="max-sm:order-last max-sm:w-full max-sm:[&_label]:flex-1 max-sm:[&_label]:justify-center max-sm:[&_label]:text-center"
+        />
+        <ModeSwitch className="ml-auto" />
       </header>
       <main>
         <Moments count={count} after={1} start={from / step} className="flex flex-col gap-7">
@@ -125,106 +172,7 @@ export function ConsolePage() {
           ) : (
             <Needs view={view} disks={disks} now={now} />
           )}
-          {data?.state && (
-            <Clock
-              time={time}
-              period={period}
-              onPeriod={(chosen) =>
-                navigate({
-                  search: chosen === 'day' ? {} : { period: chosen },
-                  replace: true,
-                  resetScroll: false,
-                })
-              }
-              isEmpty={!graphs}
-              note={noteOf({
-                isAway: isAway && !isLost,
-                answeredAt: graphs && (numbers.data?.answeredAt ?? null),
-                hasGraphs: graphs !== null,
-                hasDisks: disks !== null || isLost,
-                since: sinces[0] && Date.parse(sinces[0]) > from ? sinces[0] : null,
-                now,
-              })}
-            />
-          )}
-          {view.servers.length > 0 && (
-            <Section title="Servers">
-              <div className="grid gap-3 md:grid-cols-2">
-                {view.servers.map((server) => (
-                  <Server
-                    key={server.name}
-                    server={server}
-                    numbers={graphs?.servers.find(({ name }) => name === server.name)}
-                    latest={latest?.servers.find(({ name }) => name === server.name)}
-                    disks={disks}
-                    time={time}
-                    now={now}
-                    isLost={isLost}
-                  />
-                ))}
-              </div>
-            </Section>
-          )}
-          {view.projects.length > 0 && (
-            <Section title="Projects, their memory" side={<DeployKey />}>
-              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-                {view.projects.map((project) => {
-                  const isIt = (one: { name: string; server: string }) =>
-                    one.name === project.name && one.server === project.server;
-                  return (
-                    <Project
-                      key={`${project.server}/${project.name}`}
-                      project={project}
-                      numbers={graphs?.projects.find(isIt)}
-                      latest={latest?.projects.find(isIt)}
-                      runs={runs}
-                      areRunsAway={areRunsAway}
-                      time={time}
-                      gaps={view.gaps}
-                      now={now}
-                    />
-                  );
-                })}
-              </ul>
-            </Section>
-          )}
-          {data?.state && (
-            <Section title="Sites and backups" side={<OutageKey />}>
-              <Sites
-                groups={view.groups}
-                graphs={graphs}
-                latest={latest}
-                time={time}
-                now={now}
-                backups={
-                  <Backups
-                    jobs={view.jobs}
-                    runs={runs}
-                    answeredAt={runsAnswer.data?.answeredAt ?? null}
-                    isAway={areRunsAway}
-                    gaps={view.gaps}
-                    now={now}
-                  />
-                }
-              />
-            </Section>
-          )}
-          {view.jobs.length > 0 && (
-            <Section title="Jobs">
-              <div className="grid items-start gap-3 min-[60rem]:grid-cols-2">
-                {jobs.map((some) => (
-                  <ul
-                    key={some[0]?.key}
-                    className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
-                  >
-                    {some.map((job) => (
-                      <Job key={job.key} job={job} gaps={view.gaps} now={now} />
-                    ))}
-                  </ul>
-                ))}
-              </div>
-            </Section>
-          )}
+          {data?.state && (isTimeline ? <Timeline {...parts} /> : <Overview {...parts} />)}
         </Moments>
       </main>
     </div>
@@ -259,19 +207,3 @@ function noteOf({
   if (hasGraphs && !hasDisks) return 'The disks of the last 30 days do not answer just now.';
   return since && `Measured since ${moment(since, now)}.`;
 }
-
-const DeployKey = () => (
-  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-    <i
-      aria-hidden="true"
-      className="border-4 border-b-0 border-transparent border-t-[6px] border-t-foreground"
-    />
-    a deploy
-  </span>
-);
-const OutageKey = () => (
-  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-    <i aria-hidden="true" className="h-3 w-[3px] bg-destructive" />
-    down
-  </span>
-);

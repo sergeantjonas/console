@@ -157,3 +157,19 @@ export function Containers({
     </ul>
   );
 }
+
+export const DeployKey = () => (
+  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <i
+      aria-hidden="true"
+      className="border-4 border-b-0 border-transparent border-t-[6px] border-t-foreground"
+    />
+    a deploy
+  </span>
+);
+export const OutageKey = () => (
+  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <i aria-hidden="true" className="h-3 w-[3px] bg-destructive" />
+    down
+  </span>
+);

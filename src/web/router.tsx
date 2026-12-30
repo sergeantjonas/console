@@ -4,10 +4,12 @@ import {
   createRoute,
   createRouter,
   Link,
+  redirect,
 } from '@tanstack/react-router';
 import { type Period, periodSchema } from '../contract/numbers.ts';
 import { ConsolePage, stateQuery } from './console.tsx';
 import { nowQuery, numbersQuery, runsQuery } from './numbers.ts';
+import { keepView, lastView, type ViewName, viewNameOf } from './view.ts';
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFound,
@@ -17,9 +19,22 @@ const consoleRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   // A day is not in the address, and neither is what is no period.
-  validateSearch: ({ period }: Record<string, unknown>): { period?: Period } => {
-    const given = periodSchema.safeParse(period);
-    return given.success && given.data !== 'day' ? { period: given.data } : {};
+  validateSearch: (search: Record<string, unknown>): { view?: ViewName; period?: Period } => {
+    const view = viewNameOf(search.view);
+    const period = periodSchema.safeParse(search.period);
+    return {
+      ...(view && { view }),
+      ...(period.success && period.data !== 'day' && { period: period.data }),
+    };
+  },
+  // An address without a view opens with the one of last time. Only when the page opens:
+  // another tab can have changed it since.
+  beforeLoad: ({ cause, search }) => {
+    if (!search.view && cause === 'enter' && lastView() === 'timeline') {
+      throw redirect({ to: '/', search: { ...search, view: 'timeline' }, replace: true });
+    }
+    // A new period says nothing about the view.
+    if (search.view || cause === 'enter') keepView(search.view ?? 'overview');
   },
   loaderDeps: ({ search: { period = 'day' } }) => ({ period }),
   // Starts the request as soon as the address matches, before React renders.

@@ -4,6 +4,7 @@ import { MomentSlider, useKeptMoment, useMoment } from '@vyoh/ui/moment';
 import { type MouseEvent, type RefObject, useRef } from 'react';
 import type { Period } from '../contract/numbers.ts';
 import { Axis } from './graphs.tsx';
+import { Ruler } from './lane.tsx';
 import { sayStep, type Timeline } from './numbers.ts';
 
 const OPTIONS = [
@@ -19,6 +20,7 @@ export function Clock({
   onPeriod,
   isEmpty,
   note,
+  hasLanes = false,
 }: {
   time: Timeline;
   /** The one that was chosen. Its numbers can still be on their way. */
@@ -27,8 +29,21 @@ export function Clock({
   /** Without a number there is no moment to choose. */
   isEmpty: boolean;
   note: string | null;
+  /** In Timeline the slider stands above the time of the rows, and not above their names. */
+  hasLanes?: boolean;
 }) {
   const slider = useRef<HTMLInputElement>(null);
+  const ruler = (
+    <>
+      <MomentSlider
+        ref={slider}
+        aria-label="Moment on every graph"
+        say={(step) => (step === null ? 'Now' : sayStep(time, step))}
+        disabled={isEmpty}
+      />
+      <Axis time={time} />
+    </>
+  );
   return (
     <div className="clock sticky top-0 z-10 -mb-3 bg-background py-2">
       <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 max-sm:min-h-24 max-sm:content-end">
@@ -38,13 +53,7 @@ export function Clock({
         </span>
         <Choice label="How far back" options={OPTIONS} value={period} onChange={onPeriod} />
       </div>
-      <MomentSlider
-        ref={slider}
-        aria-label="Moment on every graph"
-        say={(step) => (step === null ? 'Now' : sayStep(time, step))}
-        disabled={isEmpty}
-      />
-      <Axis time={time} />
+      {hasLanes ? <Ruler>{ruler}</Ruler> : ruler}
       {note && <p className="pt-1 text-muted-foreground">{note}</p>}
     </div>
   );
