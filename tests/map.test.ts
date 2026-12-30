@@ -13,7 +13,7 @@ test('gives each project and each group of other containers its limit, and tells
   if (!argus?.memory || !vyoh) throw new Error('This day has both servers.');
   const floor = floorOf(argus, projects);
 
-  expect(floor?.tenants[0]).toMatchObject({ name: 'platform_deployer', status: null, limit: GB });
+  expect(floor?.tenants[0]).toMatchObject({ name: 'deployer', status: null, limit: GB });
   expect(floor?.tenants.find(({ name }) => name === 'console')).toMatchObject({
     status: { mark: 'fine' },
     limit: 256 * MB,

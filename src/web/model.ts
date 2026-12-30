@@ -14,8 +14,10 @@ import {
   type JobKind,
   jobOf,
   listOf,
+  containerOf as nameOfContainer,
   REPORT,
   RESTART,
+  RESTORE,
   SITE,
   wordsOf,
 } from './words.ts';
@@ -116,9 +118,10 @@ export type ProblemView = {
   status: Status;
   title: string;
   text: string | null;
+  /** The server, when the sentence does not name it. */
+  where: string | null;
   /** What else it explains. */
   also: string[];
-  server: string | null;
   since: string;
   until: string | null;
   told: string | null;
@@ -303,7 +306,9 @@ function serverOf(report: Signal, signals: Signal[], isDoubtful: boolean): Serve
     room: roomOf(signals.find((one) => one.type === DISK && one.subject === name)),
     others: recs(data.containers)
       .filter(({ name }) => !projects.includes(str(name)?.split('/')[0]))
-      .map((one) => containerOf(one, report, signals, isLost, str(one.name) ?? '?')),
+      .map((one) =>
+        containerOf(one, report, signals, isLost, nameOfContainer(str(one.name) ?? '?')),
+      ),
   };
 }
 
@@ -390,7 +395,7 @@ function statusOfProject(own: Signal[], isLive: boolean): Status {
     if (one.state === 'unknown') return UNKNOWN;
     if (one.state === 'late') return { mark: 'late', word: 'Late' };
     if (one.type === DEPLOY) return { mark: 'broken', word: 'Deploy failed' };
-    if (one.type === CONTAINER) return { mark: 'broken', word: 'Does not stay up' };
+    if (one.type === CONTAINER) return { mark: 'broken', word: 'Container stopped' };
     if (one.type === SITE) return { mark: 'broken', word: 'Site is down' };
     return { mark: 'broken', word: 'Broken' };
   });
@@ -417,7 +422,8 @@ function containerOf(
   );
   const status = str(container.status);
   const isRunning = status === null || status === 'running';
-  const failed: Status = { mark: 'broken', word: isRunning ? 'does not stay up' : (status ?? '') };
+  // One that runs and is still failed mostly restarts time and again.
+  const failed: Status = { mark: 'broken', word: isRunning ? 'keeps restarting' : (status ?? '') };
   return {
     name,
     status: isLost
@@ -440,7 +446,7 @@ function problemOf(
   message: string | null,
   until: string | null = null,
 ): ProblemView {
-  const { id, kind, server, since, parts } = problem;
+  const { id, kind, since, parts } = problem;
   const [first] = parts;
   const signal =
     first &&
@@ -458,12 +464,21 @@ function problemOf(
     text: text ?? (until || !isAboutOne(kind) ? null : (signal?.fact?.text ?? null)),
     // What is over says nothing about how the others are.
     also: until ? [] : alsoOf(problem, isDoubtful ? [] : signals),
-    server,
+    where: whereOf(problem),
     since,
     until,
     told: message === null ? null : (TOLD[message] ?? message),
     graph: until ? null : graphOf(problem),
   };
+}
+
+const OF_PROJECT = new Set([DEPLOY, RESTORE, CONTAINER]);
+
+/** A project can be on either server. The other sentences name theirs, or need none. */
+function whereOf({ kind, server, parts: [first] }: Problem): string | null {
+  const isOfOne = kind === 'failed' || kind === 'late';
+  if (!isOfOne || !server || !first?.subject || !OF_PROJECT.has(first.type)) return null;
+  return `on ${server}`;
 }
 
 function graphOf({ server, parts: [first] }: Problem): ProblemView['graph'] {

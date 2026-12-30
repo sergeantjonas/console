@@ -18,6 +18,7 @@ import {
   timelineOfDisks,
   type Values,
 } from './numbers.ts';
+import { containerOf } from './words.ts';
 
 const DAY = 86_400_000;
 const size = (value: number) => bytes(value).join(' ');
@@ -179,7 +180,7 @@ export function ContainerGraph({
       first: values.every((one) => one === null)
         ? values.length
         : values.findIndex((one) => one !== null),
-      label: `Memory of ${name}, the last 24 hours: ${
+      label: `Memory of ${containerOf(name)}, the last 24 hours: ${
         highest === null
           ? 'no numbers'
           : `${size(lastOf(values) ?? 0)}${limit ? ` of ${size(limit)}` : ''}, highest ${size(highest)}`

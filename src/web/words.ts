@@ -13,7 +13,7 @@ export const BACKUPS = 'gg.vyoh.backups';
 export const RESTART = 'gg.vyoh.restart';
 export const DISK = 'gg.vyoh.disk';
 export const COLLECTOR = 'gg.vyoh.collector';
-const RESTORE = 'gg.vyoh.restore';
+export const RESTORE = 'gg.vyoh.restore';
 const COPIES = 'gg.vyoh.copies';
 const DRILL = 'gg.vyoh.drill';
 const SYSTEM_UPDATES = 'gg.vyoh.system-updates';
@@ -48,7 +48,9 @@ export function wordsOf(
     case 'late': {
       // Before it reported for the first time, its source is all that is known.
       if (first && first.subject === null) return say('late', first.source, 'never reported');
-      return say('late', first ? titleOf(first) : name, 'is late');
+      if (!first) return say('late', name, 'is late');
+      const [title, word] = LATE[first.type]?.(name, first.source) ?? [titleOf(first), 'is late'];
+      return say('late', title, word);
     }
     case 'server-down':
       return say('broken', `Server ${name}`, 'is down', 'None of its sites answers either.');
@@ -57,23 +59,25 @@ export function wordsOf(
     case 'server-silent':
       return say('late', `Server ${name}`, 'is silent', 'It can be down, or only its deployer.');
     case 'sites-down':
-      return say('broken', `Every site on ${name}`, 'is down', 'The server itself still reports.');
+      return say('broken', `No site on ${name}`, 'answers', 'The server itself still reports.');
     case 'group-down':
       return say(
         'broken',
-        `Every site of ${groups.find(({ id }) => id === name)?.name ?? `the group ${name}`}`,
-        'is down',
+        `No site of the group ${groups.find(({ id }) => id === name)?.name ?? name}`,
+        'answers',
       );
     case 'nothing-arrives':
-      return say('broken', 'Pulse', 'hears no server', 'It does reach other sites.');
+      return say('broken', 'No server', 'reaches pulse', 'Pulse does reach other sites.');
     case 'cut-off':
-      return say('broken', 'Pulse', 'is cut off', 'It reaches nothing outside its server.');
+      return say('broken', 'Pulse', `reaches nothing outside ${server ?? 'its server'}`);
     case 'checks-late':
-      return say('late', 'Pulse', 'does not check the sites');
+      return say('late', 'Pulse', 'does not check the sites any more');
+    case 'certificate-runs-out':
+      return say('broken', `The certificate of ${name}`, 'was not renewed');
     case 'disk-fills-up':
       return say('late', `The disk of ${name}`, 'fills up');
     case 'database-without-backup':
-      return say('broken', `The database ${name}`, 'has no backup');
+      return say('broken', `The database ${name}${server ? ` on ${server}` : ''}`, 'has no backup');
     case 'pulse-was-away':
       return say('late', 'Pulse', 'was away', missing);
     case 'pulse-was-cut-off':
@@ -81,7 +85,7 @@ export function wordsOf(
     case 'pulse-was-restored':
       return say('late', 'The database of pulse', 'was restored', missing);
     case 'nothing-arrived':
-      return say('late', 'Something', 'still did not report');
+      return say('late', 'Some reports', 'are still missing');
     default:
       return say('broken', name, kind.replaceAll('-', ' '));
   }
@@ -95,14 +99,16 @@ function wordsOfFailed(
   switch (first?.type) {
     case DEPLOY:
       return say('broken', `The deploy of ${name}`, 'failed');
+    case RESTORE:
+      return say('broken', `The restore of the database of ${name}`, 'failed');
     case CONTAINER:
-      return say('broken', name, 'does not stay up');
+      return say('broken', `Container ${containerOf(name)}`, 'stopped');
     case SITE:
       return say('broken', name, 'is down');
     case BACKUPS:
-      return say('broken', `The backups of ${name}`, 'failed');
+      return say('broken', `The nightly backups of ${name}`, 'failed');
     case COPIES:
-      return say('broken', `The copies on ${name}`, 'are not all there');
+      return say('broken', 'Something', `is wrong with the copies of backups on ${name}`);
     case DRILL:
       return say('broken', `The copies at ${name}`, 'cannot all be used');
     case SYSTEM_UPDATES:
@@ -112,33 +118,52 @@ function wordsOfFailed(
     case UPDATE_BOT:
       return say('broken', 'The update bot', 'failed');
     case WAY_OUT:
-      return say('broken', first.source, `cannot reach ${name}`);
+      return say('broken', first.source, `cannot use ${name}`);
     case COLLECTOR:
-      return say('broken', `The collector of ${name}`, 'sends no numbers');
+      return say('broken', `The collector of ${name}`, 'sends nothing');
     case REPORT:
       return isClockWrong
-        ? say('broken', `Server ${name}`, 'has a wrong clock')
+        ? say('broken', `The clock of ${name}`, 'is wrong')
         : say('broken', `Server ${name}`, 'has a problem');
     default:
       return say('broken', name, 'failed');
   }
 }
 
+/**
+ * What a container is called, by the same rule as in the messages of pulse. Those of the
+ * platform say the same twice: "platform_keycloak/keycloak" is "keycloak".
+ */
+export function containerOf(subject: string): string {
+  const [project = subject, own] = subject.replace(/^platform_/, '').split('/');
+  return own === undefined || own === project ? project : `${project}/${own}`;
+}
+
+/** What is said when one of these is late, where that says more than "is late". */
+const LATE: Record<string, (subject: string, source: string) => [title: string, word: string]> = {
+  [BACKUPS]: (server) => [`The nightly backups of ${server}`, 'are late'],
+  [COPIES]: (server) => [`The copies of backups on ${server}`, 'were not checked'],
+  [DRILL]: (place) => [`The copies at ${place}`, 'have to be tested again'],
+  [SYSTEM_UPDATES]: (server) => [`The system updates of ${server}`, 'were not checked'],
+  [UPDATE_BOT]: () => ['The update bot', 'did not run'],
+};
+
 type Part = Problem['parts'][number];
 
 const NAMES: Record<string, (subject: string, source: string) => string> = {
   [REPORT]: (server) => `Server ${server}`,
   [DEPLOY]: (project) => `The deploy of ${project}`,
-  [RESTORE]: (project) => `The restore of ${project}`,
-  [BACKUPS]: (server) => `The backups of ${server}`,
-  [COPIES]: (server) => `The copies on ${server}`,
+  [RESTORE]: (project) => `The restore of the database of ${project}`,
+  [CONTAINER]: (container) => `Container ${containerOf(container)}`,
+  [BACKUPS]: (server) => `The nightly backups of ${server}`,
+  [COPIES]: (server) => `The copies of backups on ${server}`,
   [DRILL]: (place) => `The test of the copies at ${place}`,
   [SYSTEM_UPDATES]: (server) => `The system updates of ${server}`,
   [DISK]: (server) => `The disk of ${server}`,
   [COLLECTOR]: (server) => `The collector of ${server}`,
   [RESTART]: (server) => `The look for a restart of ${server}`,
   [UPDATE_BOT]: () => 'The update bot',
-  [WAY_OUT]: (way, source) => `The way of ${source} to ${way}`,
+  [WAY_OUT]: (way, source) => `The look of ${source} at ${way}`,
 };
 /** One source and server can have more than one signal, so the subject alone says too little. */
 const titleOf = ({ source, type, subject }: Part): string =>
@@ -147,7 +172,7 @@ const titleOf = ({ source, type, subject }: Part): string =>
 /** All of them in one line, each once. */
 export const listOf = (parts: Part[]) =>
   [...new Set(parts.map(titleOf))].map((name, at) =>
-    at === 0 ? name : name.replace(/^The /, 'the '),
+    at === 0 ? name : name.replace(/^(The|Container) /, (word) => word.toLowerCase()),
   );
 
 /** These have no part that they are about: all of their parts count alike. */

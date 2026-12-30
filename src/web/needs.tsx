@@ -121,10 +121,14 @@ export function Needs({ view, disks, now }: { view: View; disks: Disks | null; n
           }
         >
           <ul className="flex flex-col gap-2">
-            {view.missed.map(({ id, title, status, since, until }) => (
+            {view.missed.map(({ id, title, status, where, since, until }) => (
               <li key={id} className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <span>
-                  {title} <span className="text-muted-foreground">{status.word}</span>
+                  {title}{' '}
+                  <span className="text-muted-foreground">
+                    {status.word}
+                    {where && <> {where}</>}
+                  </span>
                 </span>
                 <span className="text-muted-foreground">
                   <Figure>{moment(since, now)}</Figure>, for{' '}
@@ -150,9 +154,8 @@ function ProblemRow({
   isLost: boolean;
   children: ReactNode;
 }) {
-  const { title, text, also, since, told, server } = problem;
+  const { title, text, where, also, since, told } = problem;
   const status: Status = isLost ? { mark: 'unknown', word: problem.status.word } : problem.status;
-  const where = server && !title.includes(server) ? `on ${server}` : null;
   return (
     <li className="grid grid-cols-[0.75rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-3.5 py-3 sm:grid-cols-[0.75rem_minmax(0,1fr)_auto] sm:px-4">
       <Shape mark={status.mark} className="mt-1 size-3" />
