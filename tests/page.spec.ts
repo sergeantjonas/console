@@ -218,7 +218,7 @@ test('shows each job, and its history once someone opens it', async ({ page }) =
   await open(page, DAYS.jobs);
   await expect(
     page.getByText(
-      'Late or failed: The backups of vyoh, the backups of vyoh-argus, the look for a restart of vyoh',
+      'Late or failed: The nightly backups of vyoh, the nightly backups of vyoh-argus, the look for a restart of vyoh',
       {
         exact: false,
       },
@@ -337,13 +337,15 @@ test('shows on a bad day what is wrong, and whether a message was sent', async (
     'since 15:36',
     'Told on Discord',
     'Waits for Discord',
-    'argus.vyoh.gg certificate runs out',
+    'Container artifacts/app stopped on vyoh-argus',
+    'The certificate of argus.vyoh.gg was not renewed',
     'No message for this',
   ]) {
     await expect(problems).toContainText(text);
   }
   await problems.getByText('were over before you were told').click();
   await expect(problems.getByText('26 Dec 14:42')).toBeVisible();
+  await expect(problems.getByText('Container pulse/app stopped on vyoh-argus')).toBeVisible();
   await expect(server(page, 'vyoh')).toContainText('Silent');
   await expect(project(page, 'hello')).toContainText('Unknown, vyoh is silent');
   await expect(project(page, 'argus-trial')).toContainText('7 is wanted');

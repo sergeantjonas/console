@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import type { Problem } from '../src/contract/state.ts';
+import type { Problem, Signal } from '../src/contract/state.ts';
 import { type View, viewOf } from '../src/web/model.ts';
-import { wordsOf } from '../src/web/words.ts';
+import { listOf, wordsOf } from '../src/web/words.ts';
 import { DAYS } from './samples.ts';
 
 const marksOf = ({ servers, projects }: View) =>
@@ -109,12 +109,12 @@ test('says what else belongs to a problem', () => {
       'Not known now: files.vyoh.gg',
     ],
     ['Silent: Server vyoh, Server vyoh-argus'],
-    ['Still to report: The backups of vyoh, the system updates of vyoh, drill'],
+    ['Still to report: The nightly backups of vyoh, the system updates of vyoh, drill'],
   ]);
   // While pulse is silent, nobody knows whether it still is.
   expect(linesOf(viewOf(DAYS.away, null)).at(-1)).toEqual(['Not known now: artifacts.vyoh.gg']);
   expect(viewOf(DAYS.manyDown, null).problems[0]).toMatchObject({
-    title: 'Every site of Media',
+    title: 'No site of the group Media',
     text: null,
   });
 });
@@ -144,12 +144,16 @@ test('knows of no site how it is when the last check is old, or pulse is silent'
 });
 
 test.each([
-  ['backups', 'The backups of vyoh failed'],
-  ['copies', 'The copies on vyoh are not all there'],
+  ['backups', 'The nightly backups of vyoh failed'],
+  ['copies', 'Something is wrong with the copies of backups on vyoh'],
   ['drill', 'The copies at vyoh cannot all be used'],
   ['system-updates', 'Server vyoh does not get its system updates'],
   ['restart', 'Server vyoh has to be restarted'],
   ['update-bot', 'The update bot failed'],
+  ['restore', 'The restore of the database of vyoh failed'],
+  ['collector', 'The collector of vyoh sends nothing'],
+  ['way-out', 'someone cannot use vyoh'],
+  ['server', 'Server vyoh has a problem'],
 ])('has words for a failure of %s', (type, sentence) => {
   const part = { source: 'someone', type: `gg.vyoh.${type}`, subject: 'vyoh' };
   const about = { id: '1', kind: 'failed', subject: 'vyoh', server: 'vyoh', since: '' };
@@ -157,4 +161,100 @@ test.each([
   const { title, status } = wordsOf(problem, undefined);
 
   expect(`${title} ${status.word}`).toBe(sentence);
+});
+
+test.each([
+  ['backups', 'The nightly backups of vyoh are late'],
+  ['copies', 'The copies of backups on vyoh were not checked'],
+  ['drill', 'The copies at vyoh have to be tested again'],
+  ['system-updates', 'The system updates of vyoh were not checked'],
+  ['update-bot', 'The update bot did not run'],
+  ['deploy', 'The deploy of vyoh is late'],
+  ['container', 'Container vyoh is late'],
+])('has words for %s that stays away', (type, sentence) => {
+  const parts = [{ source: 'someone', type: `gg.vyoh.${type}`, subject: 'vyoh' }];
+  const { title, status } = wordsOf(problem({ kind: 'late', subject: 'vyoh', parts }), undefined);
+
+  expect(`${title} ${status.word}`).toBe(sentence);
+});
+
+test.each([
+  ['platform_keycloak/keycloak', 'Container keycloak'],
+  ['platform_deployer/backups', 'Container deployer/backups'],
+  ['hello/app', 'Container hello/app'],
+])('calls the container %s "%s"', (subject, title) => {
+  const parts = [{ source: 'deployer.vyoh', type: 'gg.vyoh.container', subject }];
+
+  expect(wordsOf(problem({ subject, parts }), undefined)).toMatchObject({
+    title,
+    status: { word: 'stopped' },
+  });
+});
+
+const sentenceOf = (more: Partial<Problem>) => {
+  const state = { ...DAYS.good.state, signals: [], problems: [problem(more)] };
+  const [view] = viewOf({ ...DAYS.good, state } as typeof DAYS.good, null).problems;
+  return [view?.title, view?.status.word, view?.where].filter(Boolean).join(' ');
+};
+const of = (type: string, subject: string | null, server = 'vyoh', source = 'deployer') => ({
+  subject,
+  server,
+  parts: [{ source: `${source}.${server}`, type: `gg.vyoh.${type}`, subject }],
+});
+
+test.each<[string, Partial<Problem>]>([
+  ['Container vyoh-gg/api stopped on vyoh', of('container', 'vyoh-gg/api')],
+  ['Container vyoh/api stopped on vyoh', of('container', 'vyoh/api')],
+  ['The deploy of vyoh failed on vyoh', of('deploy', 'vyoh')],
+  ['hello.vyoh.gg is down', of('site', 'hello.vyoh.gg')],
+  ['console.vyoh.gg is down', of('site', 'console.vyoh.gg', 'vyoh-argus')],
+  ['The nightly backups of vyoh failed', of('backups', 'vyoh', 'vyoh', 'backups')],
+  ['backups.vyoh never reported', { kind: 'late', ...of('backups', null, 'vyoh', 'backups') }],
+  ['No site on vyoh answers', { kind: 'sites-down', subject: 'vyoh', server: 'vyoh' }],
+  ['No server reaches pulse', { kind: 'nothing-arrives', server: 'vyoh-argus' }],
+  ['Pulse reaches nothing outside vyoh-argus', { kind: 'cut-off', server: 'vyoh-argus' }],
+  ['Pulse does not check the sites any more', { kind: 'checks-late', server: 'vyoh-argus' }],
+  ['Some reports are still missing', { kind: 'nothing-arrived', server: 'vyoh-argus' }],
+  [
+    'The database hello on vyoh has no backup',
+    { kind: 'database-without-backup', subject: 'hello', server: 'vyoh' },
+  ],
+])('says "%s", and names a server only where that helps', (sentence, more) => {
+  expect(sentenceOf(more)).toBe(sentence);
+});
+
+test('a clock that is wrong is no other problem of the server', () => {
+  const parts = [{ source: 'deployer.vyoh', type: 'gg.vyoh.server', subject: 'vyoh' }];
+  const signal = { why: 'clock' } as Signal;
+  const { title, status } = wordsOf(problem({ subject: 'vyoh', parts }), signal);
+
+  expect(`${title} ${status.word}`).toBe('The clock of vyoh is wrong');
+});
+
+test('says of a container that runs and is failed that it keeps restarting', () => {
+  const { state } = DAYS.good;
+  const failed = {
+    source: 'deployer.vyoh',
+    subject: 'hello/app',
+    type: 'gg.vyoh.container',
+    server: 'vyoh',
+    project: 'hello',
+    state: 'failed',
+  } as unknown as Signal;
+  const signals = [...(state?.signals ?? []), failed];
+  const day = { ...DAYS.good, state: { ...state, signals } } as typeof DAYS.good;
+  const hello = viewOf(day, null).projects.find(({ name }) => name === 'hello');
+
+  expect(hello?.status.word).toBe('Container stopped');
+  expect(hello?.containers[0]?.status?.word).toBe('keeps restarting');
+});
+
+test('lists containers by their short names, in one sentence', () => {
+  const parts = ['hello/app', 'platform_deployer/backups'].map((subject) => ({
+    source: 'deployer.vyoh',
+    type: 'gg.vyoh.container',
+    subject,
+  }));
+
+  expect(listOf(parts)).toEqual(['Container hello/app', 'container deployer/backups']);
 });
