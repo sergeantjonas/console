@@ -134,7 +134,7 @@ export function Project({
           )}
           <div className="flex min-w-0 flex-col gap-5">
             <Titled title={`Containers of ${name} on ${server}`}>
-              <Containers containers={containers} isOld={isOld} />
+              <Containers containers={containers} isOld={isOld} hasKinds />
             </Titled>
             {project.nights && (
               <Titled title={`Backups of ${name}`}>
@@ -147,11 +147,11 @@ export function Project({
               </p>
             )}
             <p className="flex flex-wrap items-baseline gap-x-4">
-              {address && <OutLink href={`https://${address}`}>Open {address}</OutLink>}
+              {address && <OutLink href={`https://${address}`}>{`Open ${address}`}</OutLink>}
               <OutLink
                 href={`https://logs.vyoh.gg/d/projects?${new URLSearchParams({ 'var-server': server, 'var-project': name })}`}
               >
-                {name} in Grafana
+                {`${name} in Grafana`}
               </OutLink>
               {live && (
                 <span className="text-muted-foreground">

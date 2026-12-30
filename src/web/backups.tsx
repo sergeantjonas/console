@@ -1,4 +1,6 @@
 import { en, size } from '@vyoh/server/dates';
+import { Icon } from '@vyoh/ui/icon';
+import { databaseBackupIcon } from '@vyoh/ui/icons';
 import type { Fact } from '../contract/history.ts';
 import type { Run } from '../contract/numbers.ts';
 import type { Sites } from '../contract/sites.ts';
@@ -45,7 +47,10 @@ export function Backups({
       className="overflow-hidden rounded-lg border border-border bg-card"
     >
       <div className="flex items-baseline justify-between border-b border-border px-3.5 py-2 sm:px-4">
-        <h3 className="font-medium">Backups</h3>
+        <h3 className="font-medium">
+          <Icon of={databaseBackupIcon} className="mr-1.5 text-muted-foreground" />
+          Backups
+        </h3>
         <span className="text-[0.8125rem] text-muted-foreground">
           {isAway && answeredAt ? `as of ${moment(answeredAt, now)}` : `the last ${NIGHTS} nights`}
         </span>

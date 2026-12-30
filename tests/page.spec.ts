@@ -1,5 +1,18 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  arrowDownUpIcon,
+  arrowUpRightIcon,
+  boxIcon,
+  clapperboardIcon,
+  cpuIcon,
+  databaseBackupIcon,
+  databaseIcon,
+  globeIcon,
+  hardDriveIcon,
+  memoryStickIcon,
+  plugIcon,
+} from '@vyoh/ui/icons';
 import { checkLook } from '@vyoh/ui/test';
 import type { Period } from '../src/contract/numbers.ts';
 import type { Answer } from '../src/contract/state.ts';
@@ -468,6 +481,79 @@ test('brings the graph that belongs to a problem', async ({ page }) => {
   await expect(problem.getByRole('img', { name: /^Disk of vyoh-argus/ })).toBeVisible();
   await expect(server(page, 'vyoh-argus')).toContainText('Copies refused in about 6 days');
   await expect(server(page, 'vyoh')).toContainText('More than a year left');
+});
+
+test('gives each kind of site its icon, by the id of its group', async ({ page }) => {
+  const { sites } = DAYS.good;
+  if (!sites) throw new Error('This day has sites.');
+  const renamed = sites.groups.map((group) => ({ ...group, name: `Called ${group.id}` }));
+  const [first, ...rest] = sites.sites;
+  if (!first) throw new Error('This day has a site.');
+  const news = [{ ...first, group: 'new' }, ...rest];
+  await open(page, { ...DAYS.good, sites: { ...sites, groups: renamed, sites: news } });
+
+  const icon = (name: string) =>
+    page.getByRole('region', { name, exact: true }).locator('h3 .ui-icon path');
+  await expect(icon('Called sites')).toHaveAttribute('d', globeIcon);
+  await expect(icon('Called services')).toHaveAttribute('d', plugIcon);
+  await expect(icon('Called media')).toHaveAttribute('d', clapperboardIcon);
+  await expect(page.getByRole('region', { name: 'Others', exact: true })).toBeVisible();
+  await expect(icon('Others')).toHaveCount(0);
+});
+
+test('gives an icon to the graphs of a server, the containers of a project and the backups', async ({
+  page,
+}) => {
+  await open(page, DAYS.jobs);
+  await openRows(page);
+  const drawn = (within: Locator) =>
+    within.locator('.ui-icon path').evaluateAll((all) => all.map((path) => path.getAttribute('d')));
+
+  // The other containers have none, and the last is the arrow of its link.
+  expect(await drawn(server(page, 'vyoh'))).toEqual([
+    cpuIcon,
+    memoryStickIcon,
+    arrowDownUpIcon,
+    hardDriveIcon,
+    arrowUpRightIcon,
+  ]);
+  const container = (name: string) =>
+    project(page, 'hello')
+      .getByRole('listitem')
+      .filter({ has: page.getByText(name, { exact: true }) });
+  expect(await drawn(container('app'))).toEqual([boxIcon]);
+  expect(await drawn(container('database'))).toEqual([databaseIcon]);
+  const backups = page.getByRole('region', { name: 'Backups', exact: true });
+  expect(await drawn(backups)).toEqual([databaseBackupIcon]);
+});
+
+test('keeps the arrow of a link beside its last letters, also when the link breaks', async ({
+  page,
+}) => {
+  await open(page, DAYS.strange);
+  await openRows(page);
+  const link = page.getByRole('link', { name: /^Open a-project-with-a-very-long-name/ }).first();
+  const seen = await link.evaluate((element) => {
+    const arrow = element.querySelector('.ui-icon');
+    const letters = arrow?.previousSibling;
+    if (!arrow || !letters) throw new Error('This link has no arrow after its words.');
+    const box = element.parentElement as HTMLElement;
+    const words = document.createRange();
+    words.selectNode(letters);
+    const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
+    // One of these widths has room for the words and not for the arrow.
+    return Array.from({ length: 400 }, (_, at) => {
+      box.style.width = `${at + 60}px`;
+      return {
+        away: Math.abs(
+          middle(arrow.getBoundingClientRect()) - middle(words.getBoundingClientRect()),
+        ),
+        over: element.getBoundingClientRect().right - box.getBoundingClientRect().right,
+      };
+    });
+  });
+  expect(Math.max(...seen.map(({ away }) => away))).toBeLessThan(6);
+  expect(Math.max(...seen.map(({ over }) => over))).toBeLessThanOrEqual(1);
 });
 
 test('leaves no hole in the card of a server with few containers', async ({ page, isMobile }) => {

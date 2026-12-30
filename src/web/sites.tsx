@@ -1,4 +1,6 @@
 import { Disclosure } from '@vyoh/ui/disclosure';
+import { Icon } from '@vyoh/ui/icon';
+import { clapperboardIcon, globeIcon, type IconPath, plugIcon } from '@vyoh/ui/icons';
 import { Lines } from '@vyoh/ui/lines';
 import { memo, type ReactNode, useMemo } from 'react';
 import type { Graphs, Latest } from '../contract/numbers.ts';
@@ -96,20 +98,31 @@ export function Sites({
   );
 }
 
+/** By the `id` that pulse gives a group. One that is not here gets none. */
+const KINDS = new Map<string, IconPath>([
+  ['sites', globeIcon],
+  ['services', plugIcon],
+  ['media', clapperboardIcon],
+]);
+
 function Group({
-  group: { name, sites },
+  group: { id, name, sites },
   graphs,
   latest,
   time,
   now,
 }: OfGraphs & { group: SiteGroup }) {
+  const kind = KINDS.get(id);
   const fine = sites.filter(({ status }) => status.mark === 'fine').length;
   const isKnown = sites.some(({ status }) => status.mark !== 'unknown');
   const count = fine === sites.length ? `all ${fine} fine` : `${fine} of ${sites.length} fine`;
   return (
     <section aria-label={name} className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex items-baseline justify-between border-b border-border px-3.5 py-2 sm:px-4">
-        <h3 className="font-medium">{name}</h3>
+        <h3 className="font-medium">
+          {kind && <Icon of={kind} className="mr-1.5 text-muted-foreground" />}
+          {name}
+        </h3>
         <span className="text-[0.8125rem] text-muted-foreground">
           {isKnown ? count : 'not known'}
         </span>
@@ -279,7 +292,7 @@ function Site({
         )}
         <p className="flex flex-wrap gap-x-4">
           <span className="text-foreground">
-            <OutLink href={`https://${address}`}>Open {address}</OutLink>
+            <OutLink href={`https://${address}`}>{`Open ${address}`}</OutLink>
           </span>
           {certificateUntil && (
             <span className="pointer-coarse:py-3">

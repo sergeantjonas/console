@@ -1,4 +1,12 @@
 import { Disclosure } from '@vyoh/ui/disclosure';
+import { Icon } from '@vyoh/ui/icon';
+import {
+  arrowDownUpIcon,
+  cpuIcon,
+  hardDriveIcon,
+  type IconPath,
+  memoryStickIcon,
+} from '@vyoh/ui/icons';
 import { Lines } from '@vyoh/ui/lines';
 import { Table } from '@vyoh/ui/table';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -71,6 +79,7 @@ export function Server({
         )}
         <div className="grid grid-cols-2 gap-x-4 gap-y-4 min-[60rem]:gap-x-7 min-[60rem]:gap-y-6">
           <Tile
+            icon={cpuIcon}
             title="Processor"
             className={figure}
             figure={
@@ -86,6 +95,7 @@ export function Server({
             <Lines {...processor.graph} className={graph} />
           </Tile>
           <Tile
+            icon={memoryStickIcon}
             title="Memory"
             className={figure}
             figure={
@@ -101,6 +111,7 @@ export function Server({
             <Lines {...drawn.memory.graph} className={graph} />
           </Tile>
           <Tile
+            icon={arrowDownUpIcon}
             title="Network"
             className={figure}
             figure={<Traffic numbers={numbers} latest={latest} time={time} />}
@@ -120,6 +131,7 @@ export function Server({
             <Lines {...network.graph} className={graph} />
           </Tile>
           <Tile
+            icon={hardDriveIcon}
             title="Disk"
             className={figure}
             figure={disk ? size(disk.used) : '–'}
@@ -156,7 +168,7 @@ export function Server({
       <AsTable server={server} numbers={numbers} latest={latest} time={time} />
       <p className="border-t border-border px-3.5 py-2 sm:px-4 pointer-coarse:py-0">
         <OutLink href={`https://logs.vyoh.gg/d/servers?var-server=${encodeURIComponent(name)}`}>
-          {name} in Grafana
+          {`${name} in Grafana`}
         </OutLink>
       </p>
     </article>
@@ -238,6 +250,7 @@ function useDrawn(
 }
 
 function Tile({
+  icon,
   title,
   figure,
   foot,
@@ -245,6 +258,7 @@ function Tile({
   className,
   children,
 }: {
+  icon: IconPath;
   title: string;
   figure: ReactNode;
   foot: ReactNode;
@@ -256,7 +270,10 @@ function Tile({
   return (
     <div className="min-w-0">
       <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 max-md:flex-col">
-        <span>{title}</span>
+        <span>
+          <Icon of={icon} className="mr-1.5 text-muted-foreground" />
+          {title}
+        </span>
         <Figure className={`whitespace-nowrap min-[60rem]:text-base ${className}`}>{figure}</Figure>
       </p>
       {children}
