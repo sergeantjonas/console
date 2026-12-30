@@ -668,6 +668,20 @@ test('does not say of a job that it did not run when nobody knows', async ({ pag
   await expect(graph.locator('.ui-lines-gap')).toBeAttached();
 });
 
+test('shows what runs every hour in Overview, and not in Timeline', async ({ page }) => {
+  const { state } = DAYS.jobs;
+  const signals = state?.signals.map((one) =>
+    one.source === 'update-bot'
+      ? { ...one, source: 'prism', type: 'gg.vyoh.collecting', subject: 'prism' }
+      : one,
+  );
+  await open(page, { ...DAYS.jobs, state: state && { ...state, signals: signals ?? [] } });
+  await expect(job(page, 'Collecting of Prism')).toBeVisible();
+  await page.getByRole('radio', { name: 'Timeline' }).check();
+  await expect(lane(page, 'Jobs', 'System updates of vyoh')).toBeVisible();
+  await expect(page.getByText('Collecting of Prism')).toHaveCount(0);
+});
+
 test('has every time in Timeline right below the slider', async ({ page }) => {
   await open(page, DAYS.jobs, {}, inTimeline);
   await openRows(page);
