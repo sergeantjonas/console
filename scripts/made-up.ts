@@ -173,6 +173,47 @@ const databasesOf = (server: string, nights: number) =>
       places: ['oak', 'willow', 'abroad'].filter((place) => place !== server),
     }));
 
+/** It runs every `every`, and the last time was `last` ago. `at` counts back from that one. */
+type Job = {
+  name: Pick<Run, 'source' | 'type' | 'subject'> & { server?: string };
+  every: number;
+  last: number;
+  failed?: { at: number; text: string };
+};
+const jobs: Job[] = [
+  {
+    name: { source: 'trains', type: 'gg.vyoh.job', subject: 'Timetables' },
+    every: HOUR,
+    last: 0.4 * HOUR,
+  },
+  {
+    name: { source: 'weather', type: 'gg.vyoh.job', subject: 'Forecasts' },
+    every: 3 * HOUR,
+    last: 1.7 * HOUR,
+    failed: { at: 3, text: 'The forecast did not come.' },
+  },
+  {
+    name: { source: 'garden', type: 'gg.vyoh.job', subject: 'Watering plan' },
+    every: 12 * HOUR,
+    last: 1.2 * HOUR,
+  },
+  {
+    name: { source: 'update-bot', type: 'gg.vyoh.update-bot', subject: 'updates' },
+    every: 6 * HOUR,
+    last: 4.6 * HOUR,
+  },
+  ...servers.map(({ name }, at) => ({
+    name: {
+      source: `scripts.${name}`,
+      type: 'gg.vyoh.system-updates',
+      subject: name,
+      server: name,
+    },
+    every: DAY,
+    last: (13.2 - at * 0.4) * HOUR,
+  })),
+];
+
 const run = (more: Pick<Run, 'source' | 'type' | 'subject' | 'time'> & Partial<Run>): Run => ({
   server: null,
   outcome: 'ok',
@@ -207,6 +248,16 @@ const runs: RunsAnswer = {
         }),
       ),
     ).flat(),
+    ...jobs.flatMap(({ name, every, last, failed }) =>
+      // As far back as the backups, so that a longer period has them too.
+      Array.from({ length: Math.ceil((14 * DAY) / every) }, (_, at) =>
+        run({
+          ...name,
+          time: ago(last + at * every),
+          ...(at === failed?.at && { outcome: 'failed', text: failed.text }),
+        }),
+      ),
+    ),
   ].toSorted((one, other) => other.time.localeCompare(one.time)),
 };
 
@@ -323,6 +374,7 @@ const state: State = {
         data: { databases: databasesOf(name, 0) },
       }),
     ),
+    ...jobs.map(({ name, last }) => signal({ ...name, at: ago(last) })),
   ],
 };
 
@@ -377,6 +429,19 @@ const day: Shot = {
   },
 };
 
+/** The same day in the other view. */
+const timeline: Shot = {
+  path: '/?view=timeline',
+  colours: 'dark',
+  ready: async (page) => {
+    await page.getByRole('img', { name: /^Timetables, .*: ran \d+ times$/ }).waitFor();
+    await page
+      .getByRole('img', { name: /^Disk of willow/ })
+      .first()
+      .waitFor();
+  },
+};
+
 /** For the room in Prism, and for when someone shares the link. */
 export const room: { laptop: Shot; phone: Shot } = {
   laptop: { ...day, colours: 'dark' },
@@ -387,4 +452,5 @@ export const share: Shot = day;
 /** For the story, by the name that story.md uses: `day` is `day-1440.webp`. */
 export const story: Record<string, StoryShot> = {
   day: { ...day, height: 1870 },
+  timeline: { ...timeline, height: 2164 },
 };
