@@ -669,12 +669,13 @@ test('does not say of a job that it did not run when nobody knows', async ({ pag
 });
 
 test('shows what runs every hour in Overview, and not in Timeline', async ({ page }) => {
-  const signals = DAYS.jobs.signals.map((one) =>
+  const { state } = DAYS.jobs;
+  const signals = state?.signals.map((one) =>
     one.source === 'update-bot'
       ? { ...one, source: 'prism', type: 'gg.vyoh.collecting', subject: 'prism' }
       : one,
   );
-  await open(page, { ...DAYS.jobs, signals });
+  await open(page, { ...DAYS.jobs, state: state && { ...state, signals: signals ?? [] } });
   await expect(job(page, 'Collecting of Prism')).toBeVisible();
   await page.getByRole('radio', { name: 'Timeline' }).check();
   await expect(lane(page, 'Jobs', 'System updates of vyoh')).toBeVisible();
