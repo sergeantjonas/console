@@ -10,6 +10,11 @@ is too much to take in. So what needs me is at the top, and the graphs come afte
 
 ![A whole day: one disk that fills up, then the servers, the projects, the sites and the backups](day-1440.webp)
 
+There is a second view, for when I want to know what else happened at the same time. It puts all of it
+on one line of time: the servers, the deploys, every job that ran and every site that was down.
+
+![The same day on one line of time, with a dot for each time that a job ran and a cross for the one that failed](timeline-1440.webp)
+
 ## The part without a page
 
 Console only shows things. Finding out what is wrong is the work of pulse, a service of its own. Servers,
