@@ -10,7 +10,7 @@ import type { Sites } from '../contract/sites.ts';
 import { moment } from './format.ts';
 import type { JobView, Mark } from './model.ts';
 import { type Copy, copiesIn, isGood, nightsOf } from './nights.ts';
-import { Figure, Shape, Word } from './parts.tsx';
+import { Figure, OutLink, Shape, Word } from './parts.tsx';
 
 const TEXTS = {
   loading: 'Asking pulse…',
@@ -253,12 +253,9 @@ function Details({ data, at, now }: { data: Fact['data']; at: string; now: Date 
       {run && (
         <>
           ,{' '}
-          <a
-            className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
-            href={String(data.run)}
-          >
-            its run<span className="sr-only"> of {at}</span>
-          </a>
+          <OutLink href={String(data.run)} more={`of ${at}`}>
+            its run
+          </OutLink>
         </>
       )}
     </span>

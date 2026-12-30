@@ -1,4 +1,6 @@
 import { Bar } from '@vyoh/ui/bars';
+import { Icon } from '@vyoh/ui/icon';
+import { arrowUpRightIcon, boxIcon, databaseIcon } from '@vyoh/ui/icons';
 import type { ReactNode } from 'react';
 import { bytes } from './format.ts';
 import type { ContainerView, Mark } from './model.ts';
@@ -54,12 +56,27 @@ export const Figure = ({
   </span>
 );
 
-export const OutLink = ({ href, children }: { href: string; children: ReactNode }) => (
+/** To another site. `more` is only for a screen reader. */
+export const OutLink = ({
+  href,
+  children,
+  more,
+}: {
+  href: string;
+  children: string;
+  more?: string;
+}) => (
   <a
-    className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
+    className="wrap-anywhere underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3"
     href={href}
   >
-    {children}
+    {children.slice(0, -2)}
+    {/* The arrow never stands alone on a line. Only two letters hold it, so a long address can break. */}
+    <span className="whitespace-nowrap">
+      {children.slice(-2)}
+      <Icon of={arrowUpRightIcon} className="-mr-[0.15em]" />
+    </span>
+    {more && <span className="sr-only"> {more}</span>}
   </a>
 );
 
@@ -81,13 +98,28 @@ export const Section = ({
   </section>
 );
 
-export function Containers({ containers, isOld }: { containers: ContainerView[]; isOld: boolean }) {
+export function Containers({
+  containers,
+  isOld,
+  hasKinds = false,
+}: {
+  containers: ContainerView[];
+  isOld: boolean;
+  /** Tells the database of a project from the rest of it. */
+  hasKinds?: boolean;
+}) {
   return (
     <ul className="grid grid-cols-[minmax(3.75rem,auto)_minmax(2rem,1fr)_auto] gap-x-3 gap-y-1">
       {containers.map(({ name, status, memory, limit }) => (
         <li key={name} className="col-span-3 grid grid-cols-subgrid items-center">
           <span className="flex min-w-0 items-center gap-1.5">
             {status?.mark && <Shape mark={status.mark} className="size-2.5" />}
+            {hasKinds && (
+              <Icon
+                of={name === 'database' ? databaseIcon : boxIcon}
+                className="text-muted-foreground"
+              />
+            )}
             <span className="truncate text-muted-foreground">{name}</span>
           </span>
           {status ? (
