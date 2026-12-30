@@ -150,6 +150,7 @@ test.each([
   ['system-updates', 'Server vyoh does not get its system updates'],
   ['restart', 'Server vyoh has to be restarted'],
   ['update-bot', 'The update bot failed'],
+  ['collecting', 'Prism could not collect every app'],
   ['restore', 'The restore of the database of vyoh failed'],
   ['collector', 'The collector of vyoh sends nothing'],
   ['way-out', 'someone cannot use vyoh'],
@@ -169,6 +170,7 @@ test.each([
   ['drill', 'The copies at vyoh have to be tested again'],
   ['system-updates', 'The system updates of vyoh were not checked'],
   ['update-bot', 'The update bot did not run'],
+  ['collecting', 'Prism did not collect the apps'],
   ['deploy', 'The deploy of vyoh is late'],
   ['container', 'Container vyoh is late'],
 ])('has words for %s that stays away', (type, sentence) => {
@@ -247,6 +249,12 @@ test('says of a container that runs and is failed that it keeps restarting', () 
 
   expect(hello?.status.word).toBe('Container stopped');
   expect(hello?.containers[0]?.status?.word).toBe('keeps restarting');
+});
+
+test('names the collecting of Prism among what still has to report', () => {
+  const part = { source: 'prism', type: 'gg.vyoh.collecting', subject: 'prism' };
+
+  expect(listOf([part])).toEqual(['The collecting of Prism']);
 });
 
 test('lists containers by their short names, in one sentence', () => {

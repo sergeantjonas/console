@@ -31,6 +31,7 @@ export function Timeline({
       {runsAt ? `as of ${moment(runsAt, now)}` : 'the earlier runs did not come'}
     </span>
   );
+  const withRuns = jobs.filter(({ hasRuns }) => hasRuns);
   return (
     <>
       {servers.length > 0 && (
@@ -94,10 +95,10 @@ export function Timeline({
           </Lanes>
         </Section>
       )}
-      {jobs.length > 0 && (
+      {withRuns.length > 0 && (
         <Section title="Jobs" side={asOf}>
           <Lanes>
-            {jobs.map((job) => (
+            {withRuns.map((job) => (
               <JobLane
                 key={job.key}
                 job={job}

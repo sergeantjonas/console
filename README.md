@@ -51,10 +51,10 @@ its memory. There is no database.
 There are two views. **Overview** says how everything is now: what needs the owner, the moment
 that all graphs share, the servers, the projects with their memory, the sites with the backups,
 and the jobs. **Timeline** says what happened when: the same on one line of time below the
-slider, with each run of a job as a dot. Above the clock are the disks and the backups, with days
-of their own, and at the bottom a map of what still fits. The plan is in
-[`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md) of the
-platform repo.
+slider, with each run of a job as a dot, but for the collecting of Prism. Above the clock are the
+disks and the backups, with days of their own, and at the bottom a map of what still fits. The
+plan is in [`docs/pulse.md`](https://github.com/sergeantjonas/platform/blob/main/docs/pulse.md)
+of the platform repo.
 
 - **Everything is unknown,** with the age of the last answer, when pulse does not answer,
   refuses the key, breaks its contract, or did no round for 2 minutes. The same goes for
@@ -84,8 +84,9 @@ platform repo.
   Low is fine, high is down, and a dot is a time that nobody saw. They are unknown when the
   last check is more than 3 minutes old. The first day of a site counts from its first check
   on, where the public status page wants half a day.
-- **The jobs** are everything else that reports: backups, copies, scripts and the update bot. A
-  type that the page does not know is there by its subject.
+- **The jobs** are everything else that reports: backups, copies, scripts, the update bot and
+  Prism. A type that the page does not know is there by its subject. Prism collects the apps
+  every hour, and pulse leaves that out of its runs, so it has no row in Timeline.
 - **A row that opens** asks for its history at that moment, through `GET /api/history`, which
   passes on `GET /api/facts` of pulse. It gives only what is in the last state.
 - **A backup is good** when it was made, tested, and stored in every place. A night is a day in

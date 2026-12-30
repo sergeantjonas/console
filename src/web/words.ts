@@ -14,6 +14,7 @@ export const RESTART = 'gg.vyoh.restart';
 export const DISK = 'gg.vyoh.disk';
 export const COLLECTOR = 'gg.vyoh.collector';
 export const RESTORE = 'gg.vyoh.restore';
+export const COLLECTING = 'gg.vyoh.collecting';
 const COPIES = 'gg.vyoh.copies';
 const DRILL = 'gg.vyoh.drill';
 const SYSTEM_UPDATES = 'gg.vyoh.system-updates';
@@ -117,6 +118,8 @@ function wordsOfFailed(
       return say('late', `Server ${name}`, 'has to be restarted');
     case UPDATE_BOT:
       return say('broken', 'The update bot', 'failed');
+    case COLLECTING:
+      return say('broken', 'Prism', 'could not collect every app');
     case WAY_OUT:
       return say('broken', first.source, `cannot use ${name}`);
     case COLLECTOR:
@@ -146,6 +149,7 @@ const LATE: Record<string, (subject: string, source: string) => [title: string, 
   [DRILL]: (place) => [`The copies at ${place}`, 'have to be tested again'],
   [SYSTEM_UPDATES]: (server) => [`The system updates of ${server}`, 'were not checked'],
   [UPDATE_BOT]: () => ['The update bot', 'did not run'],
+  [COLLECTING]: () => ['Prism', 'did not collect the apps'],
 };
 
 type Part = Problem['parts'][number];
@@ -163,6 +167,7 @@ const NAMES: Record<string, (subject: string, source: string) => string> = {
   [COLLECTOR]: (server) => `The collector of ${server}`,
   [RESTART]: (server) => `The look for a restart of ${server}`,
   [UPDATE_BOT]: () => 'The update bot',
+  [COLLECTING]: () => 'The collecting of Prism',
   [WAY_OUT]: (way, source) => `The look of ${source} at ${way}`,
 };
 /** One source and server can have more than one signal, so the subject alone says too little. */
@@ -248,7 +253,9 @@ export function jobOf({ source, type, subject, server, fact }: Signal): Job {
       return { order: 7, kind: 'results', title: `${source} reaches ${what}`, result: null };
     case RESTORE:
       return { order: 8, kind: 'results', title: `Restore of ${what}`, result: null };
+    case COLLECTING:
+      return { order: 9, kind: 'results', title: 'Collecting of Prism', result: null };
     default:
-      return { order: 9, kind: 'results', title: what, result: null };
+      return { order: 10, kind: 'results', title: what, result: null };
   }
 }

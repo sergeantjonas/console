@@ -7,6 +7,7 @@ import {
   alsoOf,
   BACKUPS,
   CERTIFICATE,
+  COLLECTING,
   COLLECTOR,
   CONTAINER,
   DEPLOY,
@@ -91,6 +92,8 @@ export type JobView = {
   title: string;
   status: Status;
   isLate: boolean;
+  /** Pulse leaves the collecting of Prism, which is every hour, out of its runs. */
+  hasRuns: boolean;
   /** What came out of it the last time. */
   result: string | null;
   at: string | null;
@@ -263,6 +266,7 @@ function jobsOf(signals: Signal[], isDoubtful: boolean): JobView[] {
         title,
         status: isDoubtful ? UNKNOWN : statusOfJob(signal),
         isLate: state === 'late',
+        hasRuns: type !== COLLECTING,
         result: fact?.outcome === 'skipped' ? `Skipped: ${fact.text}` : result,
         at: fact?.time ?? null,
       };
