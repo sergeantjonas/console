@@ -365,6 +365,13 @@ test('does not look fine while something is late that is no problem yet', async 
 
 const slider = (page: Page) => page.getByRole('slider', { name: 'Moment on every graph' });
 
+async function goBackThreeSteps(page: Page): Promise<void> {
+  // Until the numbers are there it is disabled, and takes no focus and no keys.
+  await expect(slider(page)).toBeEnabled();
+  await slider(page).focus();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowLeft');
+}
+
 test('shows one moment on all graphs, and goes back to now', async ({ page, isMobile }) => {
   await open(page, DAYS.good);
   const memory = project(page, 'hello').locator('summary');
@@ -373,8 +380,7 @@ test('shows one moment on all graphs, and goes back to now', async ({ page, isMo
   const back = page.getByRole('button', { name: 'Back to now' });
   await expect(back).toBeHidden();
 
-  await slider(page).focus();
-  for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowLeft');
+  await goBackThreeSteps(page);
   await expect(slider(page)).toHaveAttribute('aria-valuetext', 'Mon 28 Dec 19:10 to 19:20');
   const { graphs } = numbersOf('day');
   const then = graphs?.projects.find(({ name }) => name === 'hello')?.memoryUsedBytes[141] ?? 0;
@@ -602,8 +608,7 @@ const lane = (page: Page, region: string, name: string) =>
 
 test('keeps the period and the moment when the view changes', async ({ page }) => {
   await open(page, DAYS.jobs, {}, '?period=week');
-  await slider(page).focus();
-  for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowLeft');
+  await goBackThreeSteps(page);
   const then = 'Mon 28 Dec 16:00 to 17:00';
   await expect(slider(page)).toHaveAttribute('aria-valuetext', then);
 
