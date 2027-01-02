@@ -478,8 +478,9 @@ test('calls no night missing that came after the last answer', async ({ page }) 
 
 test('keeps what has the focus out from under the clock', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone has no key for it.');
-  // With a line below the slider, which makes the clock higher.
+  // With a line below the slider, which makes the clock higher and comes with the numbers.
   await open(page, DAYS.jobs, { since: 5 * 3_600_000 });
+  await expect(page.getByText('Measured since')).toBeVisible();
   await page.locator('summary').last().focus();
   const clock = page.locator('.clock');
   for (let press = 0; press < 40; press += 1) {
